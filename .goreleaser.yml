@@ -57,7 +57,7 @@ homebrew_casks:
         end
       end
     homepage: "https://github.com/dyokto/laissez"
-    description: "Egress credential broker for AI agents: SPIFFE identity in, short-lived scoped credentials out"
+    description: "Egress credential broker for AI agents: short-lived, scoped credentials"
     repository:
       owner: kanywst
       name: homebrew-tap
@@ -86,7 +86,7 @@ signs:
 
 nfpms:
   - maintainer: kanywst
-    description: "Egress credential broker for AI agents: SPIFFE identity in, short-lived scoped credentials out"
+    description: "Egress credential broker for AI agents: short-lived, scoped credentials"
     homepage: https://github.com/dyokto/laissez
     license: Apache-2.0
     formats:
