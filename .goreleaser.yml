@@ -31,6 +31,7 @@ archives:
     files:
       - LICENSE
       - README.md
+      - SPEC-MAP.md
 
 checksum:
   name_template: "{{ .ProjectName }}-{{ .Version }}-checksums.txt"

@@ -74,7 +74,7 @@ jobs:
                to another.
 
             4. Spec fidelity. Doc comments cite SPIFFE, RFC, GitHub and AWS sections; the
-               code must do what those sections say. Deviations belong in the README.
+               code must do what those sections say. Deviations belong in SPEC-MAP.md.
 
             5. Tests that prove it. Every deny path needs a negative test that fails if
                the check is removed.
