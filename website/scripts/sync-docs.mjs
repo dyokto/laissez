@@ -38,9 +38,11 @@ const ALERTS = { NOTE: 'note', TIP: 'tip', IMPORTANT: 'caution', WARNING: 'cauti
 
 function rewriteTarget(target, fromSrc) {
   if (/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target)) return target;
-  const [rawPath, hash = ''] = target.split('#');
+  const [pathAndQuery, hash = ''] = target.split('#');
+  // A query (demo.gif?v=2) is kept in the URL but not part of the file name.
+  const [rawPath, query = ''] = pathAndQuery.split('?');
   const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(fromSrc), rawPath));
-  const anchor = hash ? `#${hash}` : '';
+  const anchor = `${query ? `?${query}` : ''}${hash ? `#${hash}` : ''}`;
   const page = bySource.get(resolved) ?? bySource.get(path.posix.join(resolved, 'README.md'));
   if (page) return `${BASE}/${page.slug}/${anchor}`;
   const abs = path.join(root, resolved);
@@ -121,8 +123,12 @@ function transform(text, page) {
   if (tabs) throw new Error(`sync-docs: ${page.src} has <!-- tabs --> without <!-- /tabs -->`);
 
   let md = body.join('\n').replace(/^\n+/, '');
-  // Inline links and images: [text](target) and ![alt](target "title").
-  md = md.replace(/(\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g, (_, a, target, b) => a + rewriteTarget(target, page.src) + b);
+  // Images first, so a repository image is served raw: ![alt](target "title").
+  md = md.replace(/(!\[[^\]]*\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g, (_, a, target, b) =>
+    a + rewriteTarget(target, page.src).replace(`${REPO}/blob/`, `${REPO}/raw/`) + b,
+  );
+  // Then links: [text](target "title"). Image targets already rewritten are absolute and left alone.
+  md = md.replace(/((?<!!\[[^\]]*)\]\()([^)\s]+)((?:\s+"[^"]*")?\))/g, (_, a, target, b) => a + rewriteTarget(target, page.src) + b);
   // Reference definitions: [label]: target
   md = md.replace(/^(\[[^\]]+\]:\s+)(\S+)/gm, (_, a, target) => a + rewriteTarget(target, page.src));
   // Bare <img src="..."> in raw HTML.

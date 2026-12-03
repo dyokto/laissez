@@ -15,6 +15,10 @@
 //   block expects N from the block's last command instead.
 // - `<!-- test: skip -->` on the line before a block skips it (for example a
 //   command that needs a cloud account).
+// - `<!-- test: run -->` on the line before a ```sh block runs its commands too
+//   (one per line, `\` continues, `#` comments ignored), each expected to exit 0
+//   with no output check. For steps that print nothing, such as a build or a
+//   server started with `&`, which markdownlint (MD014) keeps out of console blocks.
 // - `site.config.mjs` `quickstart` sets the files, the PATH additions, a setup
 //   command run first, and replacements applied to both sides before comparing.
 //
@@ -44,12 +48,16 @@ function blocks(md, file) {
   const out = [];
   const lines = md.split('\n');
   for (let i = 0; i < lines.length; i++) {
-    const open = /^(\s*)(`{3,})console\b/.exec(lines[i]);
+    const open = /^(\s*)(`{3,})(console|sh|bash|shell)\b/.exec(lines[i]);
     if (!open) continue;
     const marker = (lines[i - 1] ?? '').match(/^<!--\s*test:\s*(.+?)\s*-->\s*$/)?.[1] ?? '';
-    const body = [];
+    const plain = open[3] !== 'console';
+    if (plain && !/^run\b/.test(marker)) continue;
+    let body = [];
     let j = i + 1;
     for (; j < lines.length && !lines[j].startsWith(`${open[1]}${open[2]}`); j++) body.push(lines[j].slice(open[1].length));
+    // A plain block is all commands: give each line the prompt a console block has.
+    if (plain) body = body.filter((l) => l.trim() && !/^\s*#/.test(l)).map((l, k, a) => (k > 0 && a[k - 1].endsWith('\\') ? l : `$ ${l}`));
     out.push({ file, line: i + 1, marker, body });
     i = j;
   }

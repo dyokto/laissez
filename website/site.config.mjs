@@ -14,6 +14,8 @@ export default {
     label: 'Pre-alpha (v0.1.0).',
     text: 'It runs end to end against fakes but has not been run against real GitHub, AWS or SPIRE, and the configuration format may change.',
   },
+  failClosed:
+    'A host the policy does not name, an identity that cannot be verified, or an audit record that cannot be written is a refusal. There is no flag that skips verification.',
   primaryDoc: { slug: 'design', label: 'How it works' },
   verify:
     'Each release has a cosign-signed checksums.txt, an SPDX SBOM per archive and SLSA build provenance.',
