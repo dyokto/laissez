@@ -11,6 +11,8 @@ An egress credential broker for AI agents. The agent holds no long-lived secret:
 
 ## Install
 
+The [quick start](docs/quickstart.md) goes from install to one request refused at CONNECT and one allowed with a minted GitHub token, on loopback. Docs site: <https://dyokto.github.io/laissez/>.
+
 ```bash
 go install github.com/dyokto/laissez@latest
 ```
@@ -38,6 +40,7 @@ To run it for real, start from [examples/laissez.toml](examples/laissez.toml), w
 
 ## Documentation
 
+- [docs/quickstart.md](docs/quickstart.md): install, then refused and allowed requests through laissez against a fake GitHub
 - [docs/design.md](docs/design.md): identities, GitHub and AWS brokering, audit, and what laissez does not do
 - [SPEC-MAP.md](SPEC-MAP.md): the specifications it implements and where it departs from them
 - [THREAT-MODEL.md](THREAT-MODEL.md): what it protects against and its known gaps
