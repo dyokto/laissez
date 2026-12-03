@@ -17,7 +17,7 @@ laissez check --config laissez.toml
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... laissez run --config laissez.toml
 ```
 
-[examples/laissez.toml](examples/laissez.toml) documents every key. The agent's environment then needs:
+[examples/laissez.toml](../examples/laissez.toml) documents every key. The agent's environment then needs:
 
 ```sh
 HTTPS_PROXY=https://127.0.0.1:8443        # or http:// for a loopback listener without TLS
@@ -30,7 +30,7 @@ The AWS variables are needed only when the agent has an `[agent.aws]` policy. Th
 
 ## What it does not do
 
-- It does not stop an agent from misusing a credential within its scope. A token that can write to one repository can still push a bad commit to it. See [THREAT-MODEL.md](THREAT-MODEL.md).
+- It does not stop an agent from misusing a credential within its scope. A token that can write to one repository can still push a bad commit to it. See [THREAT-MODEL.md](../THREAT-MODEL.md).
 - It does not inspect or filter bodies. There is no DLP.
 - It does not forward plain `http://` requests. Only CONNECT is served.
 - It has no wildcard host rules. Each host:port is listed.
