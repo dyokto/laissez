@@ -1,0 +1,72 @@
+# Example laissez configuration. Paths are relative to this file.
+# Validate with: laissez check --config examples/laissez.toml
+
+[proxy]
+# TLS listener: agents authenticate with an X509-SVID client certificate or
+# a JWT-SVID in Proxy-Authorization. Without TLS the address must be
+# loopback, and only JWT-SVIDs are accepted.
+listen = "127.0.0.1:8443"
+tls_cert_file = "proxy.pem"
+tls_key_file = "proxy-key.pem"
+# Optional: local agents connect here and are identified by uid/executable.
+unix_socket = "laissez.sock"
+
+[ca]
+# The interception CA certificate is written here at start. Agents trust it
+# (for example SSL_CERT_FILE or curl --cacert). The key never leaves memory.
+cert_file = "laissez-ca.pem"
+
+[audit]
+# JSON Lines, one record per decision. "-" writes to standard output.
+file = "audit.jsonl"
+
+[jwt_svid]
+audience = "laissez"
+
+[[trust_domain]]
+name = "example.org"
+x509_bundle_file = "bundle.pem"   # PEM roots for X509-SVIDs
+jwt_bundle_file = "bundle.jwks"   # JWKS or SPIFFE bundle for JWT-SVIDs
+
+[[local_identity]]
+uid = 1000
+exe = "/usr/local/bin/agent"
+spiffe_id = "spiffe://example.org/agent/coder"
+
+[github]
+app_id = "123456"
+private_key_file = "github-app.pem"
+
+[aws]
+region = "us-east-1"
+# AWS SDKs: AWS_CONTAINER_CREDENTIALS_FULL_URI=http://127.0.0.1:8091/v1/credentials
+credentials_listen = "127.0.0.1:8091"
+
+[[agent]]
+spiffe_id = "spiffe://example.org/agent/coder"
+# Tunnelled as is, no credential injected.
+allow_hosts = ["pypi.org", "files.pythonhosted.org"]
+
+  # api.github.com and github.com: an installation token for these
+  # repositories with these permissions, and nothing more.
+  [agent.github]
+  installation_id = 12345678
+  repositories = ["laissez"]
+  permissions = { contents = "read", pull_requests = "write" }
+
+  # A 900-second session for this role, narrowed by the inline policy.
+  [agent.aws]
+  role_arn = "arn:aws:iam::123456789012:role/agent-coder"
+  session_policy = '''
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::example-bucket/*"]}]}
+'''
+  # The agent's AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE holds its JWT-SVID
+  # (for example, written by spiffe-helper).
+  auth = "jwt-svid"
+
+[[agent]]
+spiffe_id = "spiffe://example.org/agent/reviewer"
+  [agent.github]
+  installation_id = 12345678
+  repositories = ["laissez", "docs"]
+  permissions = { contents = "read" }
