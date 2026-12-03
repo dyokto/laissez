@@ -1,0 +1,31 @@
+# Specifications and deviations
+
+## Specifications
+
+| Area | Specification |
+| --- | --- |
+| SPIFFE ID | [SPIFFE-ID](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md) §2 |
+| X509-SVID | [X509-SVID](https://github.com/spiffe/spiffe/blob/main/standards/X509-SVID.md) §2, §4, §5 |
+| JWT-SVID | [JWT-SVID](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md) §2, §3, §4 |
+| Trust bundles | [SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md) §3, §4 |
+| Certificates, name constraints | [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) §4.2.1.10, §6 |
+| JWT, JWS, JWK, JWA | [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519), [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515), [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517), [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
+| CONNECT, Host, 421 | [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) §7.2, §9.3.6, §15.5.20; [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) §3.2.3 |
+| Bearer and Basic | [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) §2.1, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617) §2 |
+| GitHub App JWT | [Generating a JWT for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app) |
+| Installation tokens | [Create an installation access token for an app](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app), [Authenticating as a GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation) |
+| git smart HTTP | [git http-protocol](https://git-scm.com/docs/http-protocol) |
+| STS AssumeRole | [AWS STS API Reference: AssumeRole](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html) |
+| SigV4 | [Create a signed AWS API request](https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html) |
+| Container credentials | [Container credential provider](https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html) |
+| Configuration | [TOML v1.0.0](https://toml.io/en/v1.0.0) |
+| Roadmap (v0.2) | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) OAuth 2.0 Token Exchange |
+
+## Deviations
+
+- **JWT-SVID `kid` is required.** JWT-SVID §2.2 makes it optional; laissez rejects a token without one so exactly one key is tried.
+- **JWT-SVID `nbf` is checked when present** and `exp` has no leeway: a token is rejected from its `exp` second on.
+- **CONNECT targets must be DNS names.** RFC 9110 §9.3.6 allows any `uri-host`; laissez rejects IP literals, percent-encoding and trailing dots, because policy is written in names.
+- **Name constraints cover subdomains.** RFC 5280 §4.2.1.10 makes a `dNSName` constraint for `github.com` also permit `x.github.com`. laissez only issues for the exact names, but a leaked CA key could sign for their subdomains until the process exits.
+- **Keys with no `use` in a JWKS are treated as JWT-SVID keys** so a plain JWKS file works; the SPIFFE bundle format requires `use`.
+- **AWS `SourceIdentity`** is the SPIFFE ID without `spiffe://` and with `/` replaced by `@`, truncated with a hash suffix past 64 characters (STS allows `[\w+=,.@-]{2,64}`).

@@ -33,7 +33,7 @@ Every commit is signed off under the [Developer Certificate of Origin](https://d
 - One commit per logical change. Commit messages in English, Conventional Commits (`feat(proxy): ...`, `fix(github): ...`, `docs: ...`), subject under 72 characters.
 - Behaviour changes come with tests, including at least one negative case: the request that must be denied. A deny path whose check can be deleted without a test failing is not tested.
 - Anything that cannot be parsed, verified or resolved is a deny. No fallback, no default allow, no "skip verification" option.
-- Every wire format, claim and endpoint cites the spec section it implements in a doc comment. Where laissez departs from a spec, the README's deviations list says so.
+- Every wire format, claim and endpoint cites the spec section it implements in a doc comment. Where laissez departs from a spec, the deviations list in SPEC-MAP.md says so.
 - A new parser of bytes from outside the process gets a fuzz target, added to the CI fuzz matrix and to `make fuzz`.
 - A new dependency needs a sentence in the pull request saying what it replaces and why the standard library is not enough.
 - No credential, token, key or JWT appears in a log line, audit record or error message.
