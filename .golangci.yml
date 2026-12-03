@@ -1,0 +1,62 @@
+version: "2"
+
+run:
+  timeout: 5m
+  go: "1.27"
+
+linters:
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - gosec
+    - govet
+    - ineffassign
+    - lll
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - staticcheck
+    - unconvert
+    - unused
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        # Close and cleanup errors on teardown paths carry no decision.
+        - (io.Closer).Close
+        - (net.Conn).Close
+        - (net.Listener).Close
+        - (*net.UnixConn).Close
+        - (*os.File).Close
+        - (*crypto/tls.Conn).Close
+        - (*net/http.Server).Close
+        - os.Remove
+        - os.RemoveAll
+    lll:
+      # STYLE.md: 100 columns, hard limit.
+      line-length: 100
+      tab-width: 4
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+  exclusions:
+    rules:
+      # Doc comments carry spec URLs, which are longer than 100 columns.
+      - linters: [lll]
+        source: "https?://"
+      - path: _test\.go
+        linters: [gosec, noctx]
+      - path: examples/
+        linters: [gosec]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
