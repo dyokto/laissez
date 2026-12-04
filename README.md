@@ -8,6 +8,11 @@
 
 An egress credential broker for AI agents. The agent holds no long-lived secret: it sends its HTTPS traffic through laissez and proves who it is with its SPIFFE workload identity. laissez then attaches a GitHub or AWS credential that it mints for that agent, scoped to the agent's policy and valid for under an hour. Destinations the policy does not name are refused at CONNECT, and every decision goes to a JSON Lines audit log.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="demo/demo-dark.gif">
+  <img alt="curl as an agent through laissez to a fake GitHub on loopback: the agent sends its own Authorization header (token agent-own) and GitHub receives laissez's minted installation token instead; example.com is refused with 403 at CONNECT, a request with no SPIFFE identity gets 407, and the audit log lists each allow and deny with its reason" src="demo/demo-light.gif" width="800">
+</picture>
+
 > [!IMPORTANT]
 > laissez is pre-alpha. It runs end to end against fakes but has not been run against real GitHub, AWS or SPIRE, and the configuration format may change.
 

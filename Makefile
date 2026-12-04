@@ -1,4 +1,4 @@
-.PHONY: build test lint vuln fuzz demo format clean
+.PHONY: build test lint vuln fuzz demo demo-gif format clean
 
 BINARY_NAME=laissez
 FUZZTIME ?= 20s
@@ -26,6 +26,11 @@ fuzz:
 # Fake GitHub on loopback, laissez in front, curl as an identified agent.
 demo:
 	./examples/demo/run.sh
+
+# Re-renders demo/demo-dark.gif and demo/demo-light.gif for the README.
+# Needs vhs v0.12.1; see demo/render.sh.
+demo-gif:
+	demo/render.sh
 
 format:
 	gofmt -w .
