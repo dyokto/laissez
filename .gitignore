@@ -2,3 +2,6 @@
 /dist/
 coverage.out
 *.test
+/bin/
+/laissez-demo/
+/laissez-demo.log
