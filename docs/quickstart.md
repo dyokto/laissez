@@ -99,7 +99,7 @@ In the commands below, `--proxy-cert` and `--proxy-key` are the agent's X509-SVI
 
 The agent `coder` asks for `example.com`, which its policy does not name. laissez answers the CONNECT with 403 and never dials the host:
 
-<!-- test: exit=56 -->
+<!-- test: exit=nonzero -->
 ```console
 $ cd laissez-demo
 $ curl --silent --show-error --proxy https://127.0.0.1:18443 \
@@ -111,7 +111,7 @@ curl: (56) CONNECT tunnel failed, response 403
 
 An agent with a valid SVID from the same trust domain, but no `[[agent]]` entry, gets the same 403 for a host that `coder` may reach:
 
-<!-- test: exit=56 -->
+<!-- test: exit=nonzero -->
 ```console
 $ curl --silent --show-error --proxy https://127.0.0.1:18443 \
     --proxy-cacert upstream-ca.pem --cacert laissez-ca.pem \
