@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/dyokto/.github/main/assets/projects/laissez.png" width="96" alt="">
+
 # laissez
 
 [![CI](https://github.com/dyokto/laissez/actions/workflows/ci.yml/badge.svg)](https://github.com/dyokto/laissez/actions/workflows/ci.yml)
