@@ -4,7 +4,7 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 
 ## Unreleased
 
-- A tunnel with no traffic in either direction for five minutes is now closed. Before this, an idle tunnel stayed open until one side closed it.
+- A tunnel with no traffic in either direction for five minutes, or with a side that has stopped reading for that long, is now closed. Before this, an idle tunnel stayed open until one side closed it.
 
 ## v0.1.0 (2026-12-04)
 

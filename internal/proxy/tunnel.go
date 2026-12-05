@@ -53,9 +53,9 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 
 // splice copies both directions until both are done, half-closing each
 // side when its source ends. If no byte moves in either direction for
-// idle, both connections are closed and splice reports true. Traffic in
-// one direction keeps the other direction open: a download with nothing
-// sent back is not idle.
+// idle, or one side reads nothing it is sent for idle, both connections
+// are closed and splice reports true. Traffic in one direction keeps the
+// other direction open: a download with nothing sent back is not idle.
 func splice(a, b net.Conn, idle time.Duration) bool {
 	var last atomic.Int64
 	touch := func() { last.Store(time.Now().UnixNano()) }
@@ -77,7 +77,10 @@ func splice(a, b net.Conn, idle time.Duration) bool {
 				touch()
 				_ = dst.SetWriteDeadline(time.Now().Add(idle))
 				if _, werr := dst.Write(buf[:n]); werr != nil {
-					// The other side is gone or has stopped reading.
+					// The other side is gone, or has read nothing for idle.
+					if ne, ok := errors.AsType[net.Error](werr); ok && ne.Timeout() {
+						idled.Store(true)
+					}
 					closeBoth()
 					return
 				}

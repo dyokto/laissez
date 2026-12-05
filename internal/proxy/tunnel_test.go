@@ -126,3 +126,35 @@ func TestSpliceHalfCloseIsNotIdle(t *testing.T) {
 		t.Fatal("splice did not end after both sides closed")
 	}
 }
+
+func TestSpliceClosesTunnelToPeerThatStopsReading(t *testing.T) {
+	const idle = 200 * time.Millisecond
+	agent, upstream, done := startSplice(t, idle)
+	// The upstream floods the agent, which never reads. The agent keeps
+	// sending, so only the stalled write can end the tunnel.
+	go func() { _, _ = io.Copy(io.Discard, upstream) }()
+	go func() {
+		chunk := make([]byte, 64<<10)
+		for {
+			if _, err := upstream.Write(chunk); err != nil {
+				return
+			}
+		}
+	}()
+	tick := time.NewTicker(idle / 4)
+	defer tick.Stop()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case idled := <-done:
+			if !idled {
+				t.Fatal("splice ended without reporting the stall")
+			}
+			return
+		case <-tick.C:
+			_, _ = agent.Write([]byte{'x'})
+		case <-deadline:
+			t.Fatal("tunnel to a peer that stopped reading was not closed")
+		}
+	}
+}
