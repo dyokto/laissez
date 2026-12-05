@@ -5,3 +5,4 @@ coverage.out
 /bin/
 /laissez-demo/
 /laissez-demo.log
+demo/.render-*.tape
