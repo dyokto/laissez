@@ -2,14 +2,19 @@ package proxy
 
 import (
 	"context"
-	"io"
+	"errors"
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/dyokto/laissez/internal/audit"
 	"github.com/dyokto/laissez/internal/destination"
 )
+
+// spliceBufferSize is the copy buffer for each direction of a tunnel.
+const spliceBufferSize = 32 << 10
 
 // tunnel splices an allowed CONNECT to its destination. The upstream is
 // dialed before the 200 is sent, so an unreachable host is a 502, not an
@@ -40,26 +45,67 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 		_ = upstream.Close()
 	})
 	defer stop()
-	splice(client, upstream)
+	if splice(client, upstream, tunnelIdleTimeout) {
+		p.opts.Log.Info("tunnel closed after idle timeout", "destination", dest.String(),
+			"agent", event.Agent, "idle", tunnelIdleTimeout)
+	}
 }
 
 // splice copies both directions until both are done, half-closing each
-// side when its source ends.
-func splice(a, b net.Conn) {
-	var wg sync.WaitGroup
+// side when its source ends. If no byte moves in either direction for
+// idle, both connections are closed and splice reports true. Traffic in
+// one direction keeps the other direction open: a download with nothing
+// sent back is not idle.
+func splice(a, b net.Conn, idle time.Duration) bool {
+	var last atomic.Int64
+	touch := func() { last.Store(time.Now().UnixNano()) }
+	touch()
+	var idled atomic.Bool
+	var closeOnce sync.Once
+	closeBoth := func() {
+		closeOnce.Do(func() {
+			_ = a.Close()
+			_ = b.Close()
+		})
+	}
 	copyHalf := func(dst, src net.Conn) {
-		defer wg.Done()
-		_, _ = io.Copy(dst, src)
+		buf := make([]byte, spliceBufferSize)
+		for {
+			_ = src.SetReadDeadline(time.Unix(0, last.Load()).Add(idle))
+			n, err := src.Read(buf)
+			if n > 0 {
+				touch()
+				_ = dst.SetWriteDeadline(time.Now().Add(idle))
+				if _, werr := dst.Write(buf[:n]); werr != nil {
+					// The other side is gone or has stopped reading.
+					closeBoth()
+					return
+				}
+				touch()
+			}
+			if err == nil {
+				continue
+			}
+			if ne, ok := errors.AsType[net.Error](err); ok && ne.Timeout() {
+				if time.Since(time.Unix(0, last.Load())) < idle {
+					continue
+				}
+				idled.Store(true)
+				closeBoth()
+				return
+			}
+			break
+		}
 		if c, ok := dst.(interface{ CloseWrite() error }); ok {
 			_ = c.CloseWrite()
 		} else {
 			_ = dst.Close()
 		}
 	}
-	wg.Add(2)
-	go copyHalf(a, b)
-	go copyHalf(b, a)
+	var wg sync.WaitGroup
+	wg.Go(func() { copyHalf(a, b) })
+	wg.Go(func() { copyHalf(b, a) })
 	wg.Wait()
-	_ = a.Close()
-	_ = b.Close()
+	closeBoth()
+	return idled.Load()
 }

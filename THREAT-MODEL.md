@@ -25,7 +25,7 @@ This is the threat model for laissez v0. It names what laissez is meant to stop,
 - **Interception CA misuse.** The CA key lives only in memory. The certificate is name-constrained (critical) to the intercepted host names and excludes all IP addresses, so even a leaked key cannot mint a certificate a verifying client would accept for an unrelated name.
 - **Downgrade to plain text.** laissez never forwards `http://` requests, and upstream TLS failures are 502 errors, never a retry without TLS.
 - **Silent use.** Every decision is audited before the credential is released. If the audit write fails, the request is refused.
-- **Resource exhaustion by input.** Configuration size, header sizes, JWT length, chain length, bundle size, response sizes and caches are bounded; every upstream call has a timeout.
+- **Resource exhaustion by input.** Configuration size, header sizes, JWT length, chain length, bundle size, response sizes and caches are bounded; every upstream call has a timeout. A tunnel in which no byte has moved in either direction for five minutes is closed, so idle tunnels do not hold connections open.
 
 ## What laissez does not protect against
 

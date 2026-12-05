@@ -37,6 +37,10 @@ const (
 	readHeaderTimeout = 10 * time.Second
 	// idleTimeout closes an idle intercepted connection.
 	idleTimeout = 90 * time.Second
+	// tunnelIdleTimeout closes a spliced tunnel when no byte has moved in
+	// either direction for this long. It is longer than idleTimeout because
+	// a tunnel can carry anything, including a quiet long poll.
+	tunnelIdleTimeout = 5 * time.Minute
 )
 
 // Options wire a Proxy. CA and GitHub may be nil when no agent's policy
