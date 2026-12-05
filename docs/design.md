@@ -2,7 +2,7 @@
 
 ## Pieces
 
-- **Forward proxy (`HTTPS_PROXY`)**. Agents open tunnels with CONNECT. A host:port the agent's policy does not name gets 403 before anything is dialed. Allowed hosts without credential brokering are tunnelled as is.
+- **Forward proxy (`HTTPS_PROXY`)**. Agents open tunnels with CONNECT. A host:port the agent's policy does not name gets 403 before anything is dialed. Allowed hosts without credential brokering are tunnelled as is, until one side closes or no byte has moved in either direction for five minutes.
 - **Credential injection with TLS interception, only where needed**. For hosts where laissez injects a credential (GitHub today), it terminates the agent's TLS with an in-memory CA generated at start. The CA's key never touches disk, and its certificate carries critical name constraints (RFC 5280 §4.2.1.10) for exactly the intercepted host names and no IP addresses. laissez replaces any `Authorization` header the agent sent, never reads or changes bodies, and forwards over a new TLS connection with Go's certificate verification on.
 - **Identity in**. An X509-SVID as the TLS client certificate to the proxy, verified against the trust bundle of the trust domain the SVID names; a JWT-SVID as `Proxy-Authorization: Bearer`, verified against a JWKS / SPIFFE bundle; or, on a Unix socket, the peer's uid (and optionally executable path) from the kernel, mapped to a SPIFFE ID. If two are presented they must name the same SPIFFE ID.
 - **GitHub**. Mints installation access tokens limited to the repositories and permissions in the agent's policy, signs the App JWT itself (RS256), caches each token until five minutes before it expires, and refuses a token if GitHub grants more than was asked. Injects `Bearer` for `api.github.com` and `Basic x-access-token:<token>` for git smart HTTP on `github.com`; other paths on `github.com` are refused.
@@ -17,7 +17,7 @@ laissez check --config laissez.toml
 AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... laissez run --config laissez.toml
 ```
 
-[examples/laissez.toml](examples/laissez.toml) documents every key. The agent's environment then needs:
+[examples/laissez.toml](../examples/laissez.toml) documents every key. The agent's environment then needs:
 
 ```sh
 HTTPS_PROXY=https://127.0.0.1:8443        # or http:// for a loopback listener without TLS
@@ -30,7 +30,7 @@ The AWS variables are needed only when the agent has an `[agent.aws]` policy. Th
 
 ## What it does not do
 
-- It does not stop an agent from misusing a credential within its scope. A token that can write to one repository can still push a bad commit to it. See [THREAT-MODEL.md](THREAT-MODEL.md).
+- It does not stop an agent from misusing a credential within its scope. A token that can write to one repository can still push a bad commit to it. See [THREAT-MODEL.md](../THREAT-MODEL.md).
 - It does not inspect or filter bodies. There is no DLP.
 - It does not forward plain `http://` requests. Only CONNECT is served.
 - It has no wildcard host rules. Each host:port is listed.
