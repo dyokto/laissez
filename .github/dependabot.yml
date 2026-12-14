@@ -29,3 +29,8 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    ignore:
+      # demo.yml pins vhs v0.12.1 (ttyd + Chrome); vhs-action v3 requires
+      # vhs v2. Move both together by hand.
+      - dependency-name: charmbracelet/vhs-action
+        update-types: ["version-update:semver-major"]
