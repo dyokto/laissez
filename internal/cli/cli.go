@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/dyokto/laissez/internal/aws"
@@ -18,7 +21,7 @@ import (
 const usage = `laissez: egress credential broker for AI agents
 
 Usage:
-  laissez run --config <file>     start the proxy
+  laissez run --config <file>     start the proxy (SIGHUP re-reads trust bundles)
   laissez check --config <file>   validate a configuration and exit
   laissez version                 print the version
 
@@ -91,6 +94,9 @@ func runServer(ctx context.Context, args []string, stdout, stderr io.Writer,
 		log.Error("configuration rejected", "error", err)
 		return 1
 	}
+	reload := make(chan os.Signal, 1)
+	signal.Notify(reload, syscall.SIGHUP)
+	defer signal.Stop(reload)
 	env := server.Environment{
 		AWS: aws.Credentials{
 			AccessKeyID:     getenv("AWS_ACCESS_KEY_ID"),
@@ -100,6 +106,7 @@ func runServer(ctx context.Context, args []string, stdout, stderr io.Writer,
 		Now:         time.Now,
 		Log:         log,
 		AuditWriter: stdout,
+		Reload:      reload,
 	}
 	if cfg.AWS != nil && (env.AWS.AccessKeyID == "" || env.AWS.SecretAccessKey == "") {
 		log.Error("[aws] is configured but AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are not set")

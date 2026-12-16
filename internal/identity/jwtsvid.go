@@ -105,7 +105,7 @@ func (v *Verifier) VerifyJWTSVID(token string) (Identity, error) {
 	if err != nil {
 		return Identity{}, fmt.Errorf("%w: sub: %w", ErrUnauthenticated, err)
 	}
-	td := v.trustDomains[id.TrustDomain()]
+	td := v.trustDomain(id.TrustDomain())
 	if td == nil || td.JWTKeys == nil {
 		return Identity{}, fmt.Errorf("%w: no JWT bundle for trust domain %q",
 			ErrUnauthenticated, id.TrustDomain())

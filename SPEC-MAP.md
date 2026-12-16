@@ -7,7 +7,7 @@
 | SPIFFE ID | [SPIFFE-ID](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md) §2 |
 | X509-SVID | [X509-SVID](https://github.com/spiffe/spiffe/blob/main/standards/X509-SVID.md) §2, §4, §5 |
 | JWT-SVID | [JWT-SVID](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md) §2, §3, §4 |
-| Trust bundles | [SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md) §3, §4 |
+| Trust bundles | [SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md) §3, §4 (`spiffe_sequence` §4.1.1, `spiffe_refresh_hint` §4.1.2, `keys` §4.1.3, key type and use §4.2.1, §4.2.2), §6.1 |
 | Certificates, name constraints | [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) §4.2.1.10, §6 |
 | JWT, JWS, JWK, JWA | [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519), [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515), [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517), [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
 | CONNECT, Host, 421 | [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110) §7.2, §9.3.6, §15.5.20; [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) §3.2.3 |
@@ -28,4 +28,6 @@
 - **CONNECT targets must be DNS names.** RFC 9110 §9.3.6 allows any `uri-host`; laissez rejects IP literals, percent-encoding and trailing dots, because policy is written in names.
 - **Name constraints cover subdomains.** RFC 5280 §4.2.1.10 makes a `dNSName` constraint for `github.com` also permit `x.github.com`. laissez only issues for the exact names, but a leaked CA key could sign for their subdomains until the process exits.
 - **Keys with no `use` in a JWKS are treated as JWT-SVID keys** so a plain JWKS file works; the SPIFFE bundle format requires `use`.
+- **A JWT bundle with no JWT-SVID key is refused at startup.** §4.1.3 reads it as the trust domain having revoked its keys. laissez takes it that way when it re-reads a bundle, but at startup it is more likely a wrong file, so `laissez run` stops.
+- **A changed SPIFFE bundle whose `spiffe_sequence` is not above the one in use is refused** and the bundle in use is kept. §4.1.1 requires the sequence to go up with every change; laissez uses that to ignore a stale copy written over a newer one.
 - **AWS `SourceIdentity`** is the SPIFFE ID without `spiffe://` and with `/` replaced by `@`, truncated with a hash suffix past 64 characters (STS allows `[\w+=,.@-]{2,64}`).

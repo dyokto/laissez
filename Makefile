@@ -22,6 +22,7 @@ fuzz:
 	go test -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME) ./internal/config
 	go test -run '^$$' -fuzz '^FuzzParse$$' -fuzztime $(FUZZTIME) ./internal/spiffeid
 	go test -run '^$$' -fuzz '^FuzzParseConnectTarget$$' -fuzztime $(FUZZTIME) ./internal/destination
+	go test -run '^$$' -fuzz '^FuzzParseJWTBundle$$' -fuzztime $(FUZZTIME) ./internal/identity
 
 # Fake GitHub on loopback, laissez in front, curl as an identified agent.
 demo:

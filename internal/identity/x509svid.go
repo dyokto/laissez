@@ -31,7 +31,7 @@ func (v *Verifier) VerifyX509SVID(chain []*x509.Certificate) (Identity, error) {
 	if err != nil {
 		return Identity{}, err
 	}
-	td := v.trustDomains[id.TrustDomain()]
+	td := v.trustDomain(id.TrustDomain())
 	if td == nil || td.X509Roots == nil {
 		return Identity{}, fmt.Errorf("%w: no X.509 bundle for trust domain %q",
 			ErrUnauthenticated, id.TrustDomain())

@@ -23,6 +23,9 @@ file = "audit.jsonl"
 [jwt_svid]
 audience = "laissez"
 
+# Bundle files are re-read every five minutes (sooner if a SPIFFE bundle's
+# spiffe_refresh_hint says so) and on SIGHUP. Replace them by renaming a new
+# file over the old one.
 [[trust_domain]]
 name = "example.org"
 x509_bundle_file = "bundle.pem"   # PEM roots for X509-SVIDs
