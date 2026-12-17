@@ -24,6 +24,7 @@ import (
 	"github.com/dyokto/laissez/internal/config"
 	"github.com/dyokto/laissez/internal/github"
 	"github.com/dyokto/laissez/internal/identity"
+	"github.com/dyokto/laissez/internal/pdp"
 	"github.com/dyokto/laissez/internal/policy"
 	"github.com/dyokto/laissez/internal/proxy"
 	"github.com/dyokto/laissez/internal/spiffeid"
@@ -99,8 +100,12 @@ func New(cfg *config.Config, env Environment) (*Server, error) {
 	if err != nil {
 		return nil, s.closeOnError(err)
 	}
+	decisions, err := loadPDP(cfg)
+	if err != nil {
+		return nil, s.closeOnError(err)
+	}
 	s.proxy = proxy.New(proxy.Options{
-		Verifier: verifier, Local: local, Policy: pol, CA: authority,
+		Verifier: verifier, Local: local, Policy: pol, PDP: decisions, CA: authority,
 		GitHub: githubClient, Upstream: upstream, Audit: auditLog, Log: env.Log, Now: env.Now,
 	})
 	if cfg.AWS != nil {
@@ -188,6 +193,29 @@ func loadGitHub(cfg *config.Config, upstream *proxy.Upstream,
 	}
 	return github.NewClient(cfg.GitHub.AppID, key, cfg.GitHub.APIBaseURL, upstream.Client(),
 		now), nil
+}
+
+func loadPDP(cfg *config.Config) (*pdp.Client, error) {
+	if cfg.PDP == nil {
+		return nil, nil
+	}
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cfg.PDP.CAFile != "" {
+		roots, err := identity.LoadX509Roots(cfg.PDP.CAFile)
+		if err != nil {
+			return nil, fmt.Errorf("pdp.ca_file: %w", err)
+		}
+		tlsConfig.RootCAs = roots
+	}
+	if cfg.PDP.ClientCertFile != "" {
+		cert, err := tls.LoadX509KeyPair(cfg.PDP.ClientCertFile, cfg.PDP.ClientKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("pdp client key pair: %w", err)
+		}
+		tlsConfig.Certificates = []tls.Certificate{cert}
+	}
+	timeout := time.Duration(cfg.PDP.TimeoutMS) * time.Millisecond
+	return pdp.New(cfg.PDP.Endpoint, tlsConfig, timeout), nil
 }
 
 func (s *Server) openAudit() (*audit.Logger, error) {

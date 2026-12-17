@@ -13,6 +13,7 @@ This is the threat model for laissez v0. It names what laissez is meant to stop,
 
 - **Agent to laissez.** The agent is untrusted. It may be prompted, jailbroken or compromised. laissez trusts only what it can verify: an X509-SVID chain, a JWT-SVID signature, or the kernel's peer credentials.
 - **laissez to upstream.** GitHub, STS and tunnelled hosts are reached over TLS with certificate verification on. laissez does not trust a response that grants more than it asked for.
+- **laissez to the PDP.** When `[pdp]` is set, laissez trusts the PDP's allow, over TLS with the configured roots and, optionally, its own client certificate. The PDP can only narrow access: a CONNECT also needs the agent's policy to name the destination, and the policy alone decides what is minted.
 - **Operator to laissez.** The operator writes the configuration, provides the bundles, the App key and the AWS credentials, and controls the host. laissez trusts the operator.
 
 ## What laissez protects against
@@ -25,6 +26,7 @@ This is the threat model for laissez v0. It names what laissez is meant to stop,
 - **Stale trust after a rotation or revocation.** Bundle files are re-read at least every five minutes and on SIGHUP, so a key the trust domain drops stops vouching for SVIDs without a restart, and a new key is accepted. A bundle that does not parse, or a SPIFFE bundle with a missing or lower `spiffe_sequence`, does not replace the one in use. The X.509 file is PEM and has no sequence, so an older copy of it written over a newer one is not caught.
 - **Interception CA misuse.** The CA key lives only in memory. The certificate is name-constrained (critical) to the intercepted host names and excludes all IP addresses, so even a leaked key cannot mint a certificate a verifying client would accept for an unrelated name.
 - **Downgrade to plain text.** laissez never forwards `http://` requests, and upstream TLS failures are 502 errors, never a retry without TLS.
+- **A PDP that is down, slow or wrong.** No answer within `timeout_ms`, an error status, a redirect, or a body that is not a Decision with a boolean `decision` refuses the CONNECT. A compromised or misconfigured PDP can allow nothing beyond the `[[agent]]` table.
 - **Silent use.** Every decision is audited before the credential is released. If the audit write fails, the request is refused.
 - **Resource exhaustion by input.** Configuration size, header sizes, JWT length, chain length, bundle size, response sizes and caches are bounded; every upstream call has a timeout. A tunnel in which no byte has moved in either direction for five minutes, or whose one side has read nothing it was sent for that long, is closed, so idle tunnels do not hold connections open.
 

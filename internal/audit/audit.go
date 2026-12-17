@@ -48,6 +48,9 @@ type Event struct {
 	Decision       string    `json:"decision"`
 	Reason         string    `json:"reason,omitempty"`
 	Status         int       `json:"status,omitempty"`
+	// PDPRequestID is the X-Request-ID of the AuthZEN evaluation behind
+	// this decision, if a PDP was asked.
+	PDPRequestID string `json:"pdp_request_id,omitempty"`
 }
 
 // Logger serializes events to a writer.
