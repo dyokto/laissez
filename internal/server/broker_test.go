@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dyokto/laissez/internal/testpki"
 )
 
 const coder = "spiffe://example.org/agent/coder"
@@ -169,6 +171,27 @@ func TestWrongTrustDomainCertificateFailsHandshake(t *testing.T) {
 	cert := h.trustCA.IssueSVID(t, "spiffe://other.org/agent/coder", testpkiOptions())
 	if got := h.connect(&cert, "pypi.org:443", ""); got != 0 {
 		t.Fatalf("wrong-trust-domain SVID got status %d, want handshake failure", got)
+	}
+}
+
+func TestTrustBundleReloadedOnSignal(t *testing.T) {
+	reload := make(chan os.Signal)
+	h := newHarness(t, harnessOptions{reload: reload})
+	rotated := testpki.NewCA(t, "example.org rotated")
+	newSVID := rotated.IssueSVID(t, coder, testpkiOptions())
+	oldSVID := h.svid(coder)
+	if got := h.connect(&newSVID, "pypi.org:443", ""); got != 0 {
+		t.Fatalf("SVID from the rotated CA before reload: status %d, want handshake failure", got)
+	}
+	writeFile(t, filepath.Join(h.dir, "bundle.pem"), rotated.PEM())
+	reload <- os.Interrupt
+	// Run takes the second signal only after the first refresh is done.
+	reload <- os.Interrupt
+	if got := h.connect(&newSVID, "pypi.org:443", ""); got != http.StatusOK {
+		t.Fatalf("SVID from the rotated CA after reload: status %d, want 200", got)
+	}
+	if got := h.connect(oldSVID, "pypi.org:443", ""); got != 0 {
+		t.Fatalf("SVID from the replaced CA after reload: status %d, want handshake failure", got)
 	}
 }
 

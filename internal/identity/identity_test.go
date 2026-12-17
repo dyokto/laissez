@@ -3,6 +3,7 @@ package identity
 import (
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -156,26 +157,49 @@ func TestParseJWKSRejects(t *testing.T) {
 	}
 }
 
-func TestLoadTrustDomain(t *testing.T) {
+func TestLoadBundles(t *testing.T) {
 	dir := t.TempDir()
 	ca := testpki.NewCA(t, "a")
 	signer := testpki.NewJWTSigner(t, "k")
 	pemPath := filepath.Join(dir, "a.pem")
 	jwksPath := filepath.Join(dir, "a.jwks")
+	emptyPath := filepath.Join(dir, "empty.jwks")
 	if err := os.WriteFile(pemPath, ca.PEM(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(jwksPath, signer.JWKS(t), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	td, err := LoadTrustDomain("a.example", pemPath, jwksPath)
+	if err := os.WriteFile(emptyPath, []byte(`{"keys":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	v := NewVerifier(nil, "laissez", time.Now)
+	_, err := LoadBundles(v, []BundleFiles{
+		{TrustDomain: "a.example", X509File: pemPath, JWTFile: jwksPath},
+	}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if td.X509Roots == nil || len(td.JWTKeys) != 1 {
+	td := v.trustDomain("a.example")
+	if td == nil || td.X509Roots == nil || len(td.JWTKeys) != 1 {
 		t.Fatalf("trust domain = %+v", td)
 	}
-	if _, err := LoadTrustDomain("a.example", jwksPath, ""); err == nil {
+	for name, files := range map[string]BundleFiles{
+		"JWKS as PEM":     {TrustDomain: "a.example", X509File: jwksPath},
+		"PEM as JWKS":     {TrustDomain: "a.example", JWTFile: pemPath},
+		"no JWT-SVID key": {TrustDomain: "a.example", JWTFile: emptyPath},
+		"missing file":    {TrustDomain: "a.example", JWTFile: filepath.Join(dir, "nope")},
+	} {
+		v := NewVerifier(nil, "laissez", time.Now)
+		_, err := LoadBundles(v, []BundleFiles{files}, slog.New(slog.DiscardHandler))
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := LoadX509Roots(pemPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadX509Roots(jwksPath); err == nil {
 		t.Fatal("JWKS accepted as a PEM bundle")
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/dyokto/laissez/internal/spiffeid"
@@ -63,6 +64,7 @@ type TrustDomain struct {
 
 // Verifier authenticates SVIDs against configured trust domains.
 type Verifier struct {
+	mu           sync.RWMutex
 	trustDomains map[string]*TrustDomain
 	audience     string
 	now          func() time.Time
@@ -81,33 +83,27 @@ func NewVerifier(trustDomains []*TrustDomain, audience string, now func() time.T
 	return v
 }
 
-// LoadTrustDomain reads the bundle files of one trust domain. Either file
-// may be empty, but not both.
-func LoadTrustDomain(name, x509File, jwtFile string) (*TrustDomain, error) {
-	td := &TrustDomain{Name: name}
-	if x509File != "" {
-		data, err := readBounded(x509File)
-		if err != nil {
-			return nil, err
-		}
-		pool, err := parsePEMRoots(data)
-		if err != nil {
-			return nil, fmt.Errorf("trust domain %q: %w", name, err)
-		}
-		td.X509Roots = pool
+// SetTrustDomain installs the bundles of one trust domain, replacing any
+// it had. SVIDs verified after it returns use the new bundles.
+func (v *Verifier) SetTrustDomain(td *TrustDomain) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.trustDomains[td.Name] = td
+}
+
+func (v *Verifier) trustDomain(name string) *TrustDomain {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.trustDomains[name]
+}
+
+// LoadX509Roots reads a PEM file of CA certificates.
+func LoadX509Roots(path string) (*x509.CertPool, error) {
+	data, err := readBounded(path)
+	if err != nil {
+		return nil, err
 	}
-	if jwtFile != "" {
-		data, err := readBounded(jwtFile)
-		if err != nil {
-			return nil, err
-		}
-		keys, err := ParseJWKS(data)
-		if err != nil {
-			return nil, fmt.Errorf("trust domain %q: %w", name, err)
-		}
-		td.JWTKeys = keys
-	}
-	return td, nil
+	return parsePEMRoots(data)
 }
 
 func readBounded(path string) ([]byte, error) {

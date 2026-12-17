@@ -138,6 +138,8 @@ type harnessOptions struct {
 	// unixSocket, if set, adds a Unix socket listener that maps the
 	// current uid to the coder agent.
 	unixSocket string
+	// reload is passed as Environment.Reload.
+	reload chan os.Signal
 }
 
 func newHarness(t *testing.T, opts harnessOptions) *harness {
@@ -176,6 +178,7 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 	s, err := New(cfg, Environment{
 		AWS: aws.Credentials{AccessKeyID: "AKIDROOT", SecretAccessKey: "root-secret"},
 		Now: time.Now, Log: slog.New(slog.DiscardHandler), AuditWriter: h.audit,
+		Reload: opts.reload,
 	})
 	if err != nil {
 		t.Fatal(err)

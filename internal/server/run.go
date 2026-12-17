@@ -23,18 +23,23 @@ type Running struct {
 	CredentialsURL string
 
 	ctx     context.Context
+	cancel  context.CancelFunc
 	servers []*http.Server
 	errs    chan error
 	wg      sync.WaitGroup
 	cleanup func()
 }
 
-// Start binds every listener and serves until ctx is canceled.
+// Start binds every listener and serves until ctx is canceled. It also
+// re-reads the trust bundle files on their refresh interval and on
+// Environment.Reload.
 func (s *Server) Start(ctx context.Context) (*Running, error) {
-	r := &Running{ctx: ctx, errs: make(chan error, 3), cleanup: s.closeAudit}
+	ctx, cancel := context.WithCancel(ctx)
+	r := &Running{ctx: ctx, cancel: cancel, errs: make(chan error, 3), cleanup: s.closeAudit}
 	var listen net.ListenConfig
 	ln, err := listen.Listen(ctx, "tcp", s.cfg.Proxy.Listen)
 	if err != nil {
+		cancel()
 		return nil, s.closeOnError(fmt.Errorf("proxy.listen: %w", err))
 	}
 	if s.tlsConfig != nil {
@@ -59,6 +64,11 @@ func (s *Server) Start(ctx context.Context) (*Running, error) {
 		r.CredentialsURL = "http://" + credentialsListener.Addr().String() + aws.CredentialsPath
 		r.serve(credentialsListener, s.newHTTPServer(ctx, s.credentials))
 	}
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		s.bundles.Run(ctx, s.env.Reload)
+	}()
 	return r, nil
 }
 
@@ -141,6 +151,8 @@ func (r *Running) shutdown() {
 			_ = srv.Close()
 		}
 	}
+	// Stops the bundle refresher when a listener failed and ctx is live.
+	r.cancel()
 	r.wg.Wait()
 	r.cleanup()
 }

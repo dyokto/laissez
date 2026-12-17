@@ -49,6 +49,9 @@ type Environment struct {
 	Log *slog.Logger
 	// AuditWriter receives audit records when audit.file is "-".
 	AuditWriter io.Writer
+	// Reload, if not nil, makes laissez re-read its trust bundle files
+	// each time it delivers (SIGHUP).
+	Reload <-chan os.Signal
 }
 
 // Server is a configured, not yet running, laissez.
@@ -59,16 +62,19 @@ type Server struct {
 	credentials http.Handler
 	auditFile   *os.File
 	tlsConfig   *tls.Config
+	bundles     *identity.Refresher
 }
 
 // New builds a Server. It writes the CA certificate and any token files,
 // and opens the audit log; nothing listens yet.
 func New(cfg *config.Config, env Environment) (*Server, error) {
 	s := &Server{cfg: cfg, env: env}
-	verifier, err := loadVerifier(cfg, env.Now)
+	verifier := identity.NewVerifier(nil, cfg.JWTSVID.Audience, env.Now)
+	bundles, err := loadBundles(cfg, verifier, env.Log)
 	if err != nil {
 		return nil, err
 	}
+	s.bundles = bundles
 	pol, err := policy.New(cfg)
 	if err != nil {
 		return nil, err
@@ -122,16 +128,15 @@ func (s *Server) closeOnError(err error) error {
 	return err
 }
 
-func loadVerifier(cfg *config.Config, now func() time.Time) (*identity.Verifier, error) {
-	domains := make([]*identity.TrustDomain, 0, len(cfg.TrustDomains))
+func loadBundles(cfg *config.Config, verifier *identity.Verifier,
+	log *slog.Logger) (*identity.Refresher, error) {
+	files := make([]identity.BundleFiles, 0, len(cfg.TrustDomains))
 	for _, td := range cfg.TrustDomains {
-		loaded, err := identity.LoadTrustDomain(td.Name, td.X509BundleFile, td.JWTBundleFile)
-		if err != nil {
-			return nil, err
-		}
-		domains = append(domains, loaded)
+		files = append(files, identity.BundleFiles{
+			TrustDomain: td.Name, X509File: td.X509BundleFile, JWTFile: td.JWTBundleFile,
+		})
 	}
-	return identity.NewVerifier(domains, cfg.JWTSVID.Audience, now), nil
+	return identity.LoadBundles(verifier, files, log)
 }
 
 func loadLocal(cfg *config.Config) (*identity.LocalMapper, error) {
@@ -159,11 +164,11 @@ func loadUpstream(cfg *config.Config) (*proxy.Upstream, error) {
 		u.Resolve[strings.ToLower(r.Host)] = r.Address
 	}
 	if cfg.Upstream.CAFile != "" {
-		td, err := identity.LoadTrustDomain("upstream", cfg.Upstream.CAFile, "")
+		roots, err := identity.LoadX509Roots(cfg.Upstream.CAFile)
 		if err != nil {
 			return nil, fmt.Errorf("upstream.ca_file: %w", err)
 		}
-		u.Roots = td.X509Roots
+		u.Roots = roots
 	}
 	return u, nil
 }
