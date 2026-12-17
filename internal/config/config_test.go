@@ -39,6 +39,12 @@ private_key_file = "app.pem"
 region = "us-east-1"
 credentials_listen = "127.0.0.1:8091"
 
+[pdp]
+endpoint = "https://pdp.example/access/v1/evaluation"
+ca_file = "pdp-ca.pem"
+client_cert_file = "laissez.pem"
+client_key_file = "laissez-key.pem"
+
 [[agent]]
 spiffe_id = "spiffe://example.org/agent/coder"
 allow_hosts = ["pypi.org", "files.pythonhosted.org:443"]
@@ -66,6 +72,9 @@ func TestParseValid(t *testing.T) {
 	}
 	if cfg.Agents[0].AWS.Auth != "jwt-svid" {
 		t.Fatalf("aws auth default: %q", cfg.Agents[0].AWS.Auth)
+	}
+	if cfg.PDP.TimeoutMS != 1000 {
+		t.Fatalf("pdp timeout default: %d", cfg.PDP.TimeoutMS)
 	}
 }
 
@@ -96,6 +105,19 @@ func TestParseRejects(t *testing.T) {
 			"uid = 501\nspiffe_id = \"spiffe://example.org/agent/x\""},
 		"local no uid": {"uid = 501\n", ""},
 		"wrong type":   {`installation_id = 42`, `installation_id = "42"`},
+		"http pdp": {`"https://pdp.example/access/v1/evaluation"`,
+			`"http://pdp.example/access/v1/evaluation"`},
+		"pdp query": {`"https://pdp.example/access/v1/evaluation"`,
+			`"https://pdp.example/access/v1/evaluation?x=1"`},
+		"pdp no endpoint":      {`endpoint = "https://pdp.example/access/v1/evaluation"`, ""},
+		"pdp cert without key": {`client_key_file = "laissez-key.pem"`, ""},
+		"pdp key without cert": {`client_cert_file = "laissez.pem"`, ""},
+		"pdp timeout negative": {`ca_file = "pdp-ca.pem"`,
+			"ca_file = \"pdp-ca.pem\"\ntimeout_ms = -1"},
+		"pdp timeout too long": {`ca_file = "pdp-ca.pem"`,
+			"ca_file = \"pdp-ca.pem\"\ntimeout_ms = 30001"},
+		"pdp unknown key": {`ca_file = "pdp-ca.pem"`,
+			"ca_file = \"pdp-ca.pem\"\non_error = \"allow\""},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -125,6 +147,10 @@ func TestLoadResolvesPaths(t *testing.T) {
 	}
 	if cfg.Audit.File != "-" {
 		t.Fatalf("audit.file = %q", cfg.Audit.File)
+	}
+	if cfg.PDP.CAFile != filepath.Join(dir, "pdp-ca.pem") ||
+		cfg.PDP.ClientKeyFile != filepath.Join(dir, "laissez-key.pem") {
+		t.Fatalf("pdp files = %+v", cfg.PDP)
 	}
 }
 

@@ -18,6 +18,7 @@
 | STS AssumeRole | [AWS STS API Reference: AssumeRole](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html) |
 | SigV4 | [Create a signed AWS API request](https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html) |
 | Container credentials | [Container credential provider](https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html) |
+| Access decisions | [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html) §5.1 to §5.5, §6.1, §6.2, §10.1, §10.1.1, §10.1.3, §11.5 |
 | Configuration | [TOML v1.0.0](https://toml.io/en/v1.0.0) |
 | Roadmap (v0.2) | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) OAuth 2.0 Token Exchange |
 
@@ -30,4 +31,5 @@
 - **Keys with no `use` in a JWKS are treated as JWT-SVID keys** so a plain JWKS file works; the SPIFFE bundle format requires `use`.
 - **A JWT bundle with no JWT-SVID key is refused at startup.** §4.1.3 reads it as the trust domain having revoked its keys. laissez takes it that way when it re-reads a bundle, but at startup it is more likely a wrong file, so `laissez run` stops.
 - **A changed SPIFFE bundle whose `spiffe_sequence` is missing or not above the one in use is refused** and the bundle in use is kept. §4.1.1 requires the sequence to go up with every change; laissez uses that to ignore a stale copy written over a newer one. Resetting a trust domain's sequence therefore needs a restart. The X.509 bundle file is PEM, which has no sequence, so an older copy of it written over a newer one is installed.
+- **AuthZEN responses are read strictly.** A Decision counts only in a `200` response with `Content-Type: application/json` that echoes laissez's `X-Request-ID` (§10.1, §10.1.3). A member name that appears twice is refused rather than resolved (§11.5 says SHOULD follow I-JSON), and a `context` that is not an object is refused (§5.5). Any of these is no decision, and the CONNECT is refused.
 - **AWS `SourceIdentity`** is the SPIFFE ID without `spiffe://` and with `/` replaced by `@`, truncated with a hash suffix past 64 characters (STS allows `[\w+=,.@-]{2,64}`).

@@ -140,6 +140,8 @@ type harnessOptions struct {
 	unixSocket string
 	// reload is passed as Environment.Reload.
 	reload chan os.Signal
+	// pdp, if set, is configured as laissez's [pdp].
+	pdp *fakePDP
 }
 
 func newHarness(t *testing.T, opts harnessOptions) *harness {
@@ -169,6 +171,9 @@ func newHarness(t *testing.T, opts harnessOptions) *harness {
 		cfgText = strings.Replace(cfgText, "[ca]", fmt.Sprintf(
 			"unix_socket = %q\n\n[[local_identity]]\nuid = %d\nspiffe_id = %q\n\n[ca]",
 			opts.unixSocket, os.Getuid(), "spiffe://example.org/agent/coder"), 1)
+	}
+	if opts.pdp != nil {
+		cfgText += opts.pdp.start(h)
 	}
 	writeFile(t, filepath.Join(h.dir, "laissez.toml"), []byte(cfgText))
 	cfg, err := config.Load(filepath.Join(h.dir, "laissez.toml"))

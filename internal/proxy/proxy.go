@@ -1,12 +1,13 @@
 // Package proxy is the forward proxy agents send HTTPS traffic through.
 //
 // Agents open tunnels with CONNECT (RFC 9110 §9.3.6). A tunnel to a host
-// the agent's policy does not name is refused with 403 before any byte
-// reaches the host. A tunnel to an allowed host without credential
-// brokering is spliced as is. A tunnel to a host where laissez injects a
-// credential is terminated with a certificate from the in-memory CA, each
-// request is checked, its Authorization header replaced with a freshly
-// minted one, and forwarded over a new, verified TLS connection.
+// the agent's policy does not name, or that the PDP (if one is configured)
+// does not allow, is refused with 403 before any byte reaches the host. A
+// tunnel to an allowed host without credential brokering is spliced as is.
+// A tunnel to a host where laissez injects a credential is terminated with
+// a certificate from the in-memory CA, each request is checked, its
+// Authorization header replaced with a freshly minted one, and forwarded
+// over a new, verified TLS connection.
 package proxy
 
 import (
@@ -25,6 +26,7 @@ import (
 	"github.com/dyokto/laissez/internal/destination"
 	"github.com/dyokto/laissez/internal/github"
 	"github.com/dyokto/laissez/internal/identity"
+	"github.com/dyokto/laissez/internal/pdp"
 	"github.com/dyokto/laissez/internal/policy"
 )
 
@@ -44,11 +46,12 @@ const (
 )
 
 // Options wire a Proxy. CA and GitHub may be nil when no agent's policy
-// needs interception.
+// needs interception. PDP is nil unless [pdp] is configured.
 type Options struct {
 	Verifier *identity.Verifier
 	Local    *identity.LocalMapper
 	Policy   *policy.Policy
+	PDP      *pdp.Client
 	CA       *ca.Authority
 	GitHub   *github.Client
 	Upstream *Upstream
@@ -120,6 +123,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	event.Agent = id.ID.String()
 	event.IdentityMethod = string(id.Method)
+	if p.opts.PDP != nil && !p.askPDP(w, r, &event, id, dest) {
+		return
+	}
 	if p.opts.Policy.Agent(id.ID) == nil {
 		p.deny(w, event, http.StatusForbidden, "SPIFFE ID not in policy")
 		return
@@ -133,6 +139,34 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		p.deny(w, event, http.StatusForbidden, "destination not in policy")
 	}
+}
+
+// askPDP asks the PDP about every authenticated CONNECT, before the local
+// policy, so that the PDP's audit log holds every egress request. It
+// reports whether the CONNECT may go on; if not, the response has been
+// written. No decision (PDP down, timeout, a response that is not a
+// Decision) refuses the CONNECT with 503. The evaluation's request id goes
+// into event, and so into every record of this CONNECT.
+func (p *Proxy) askPDP(w http.ResponseWriter, r *http.Request, event *audit.Event,
+	id identity.Identity, dest destination.Destination) bool {
+	decision, err := p.opts.PDP.EvaluateConnect(r.Context(), id.ID, dest)
+	event.PDPRequestID = decision.RequestID
+	if err != nil {
+		p.opts.Log.Warn("no PDP decision", "agent", id.ID.String(),
+			"destination", dest.String(), "pdp_request_id", decision.RequestID, "error", err)
+		failed := *event
+		failed.Decision = audit.DecisionError
+		failed.Status = http.StatusServiceUnavailable
+		failed.Reason = "no decision from PDP"
+		p.record(failed)
+		http.Error(w, failed.Reason, failed.Status)
+		return false
+	}
+	if !decision.Allow {
+		p.deny(w, *event, http.StatusForbidden, "denied by PDP")
+		return false
+	}
+	return true
 }
 
 // identify establishes the agent identity from, in this order, the Unix

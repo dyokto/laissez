@@ -34,6 +34,7 @@ type Config struct {
 	LocalIdentities []LocalIdentity `toml:"local_identity"`
 	GitHub          *GitHub         `toml:"github"`
 	AWS             *AWS            `toml:"aws"`
+	PDP             *PDP            `toml:"pdp"`
 	Agents          []Agent         `toml:"agent"`
 }
 
@@ -114,6 +115,22 @@ type AWS struct {
 	CredentialsListen string `toml:"credentials_listen"`
 }
 
+// PDP is an OpenID AuthZEN 1.0 Policy Decision Point that must also allow
+// every CONNECT.
+type PDP struct {
+	// Endpoint is the Access Evaluation endpoint (AuthZEN 1.0 §10.1), for
+	// example https://pdp.example/access/v1/evaluation.
+	Endpoint string `toml:"endpoint"`
+	// CAFile replaces the system roots for the PDP's certificate.
+	CAFile string `toml:"ca_file"`
+	// ClientCertFile and ClientKeyFile authenticate laissez to the PDP
+	// with mutual TLS.
+	ClientCertFile string `toml:"client_cert_file"`
+	ClientKeyFile  string `toml:"client_key_file"`
+	// TimeoutMS bounds one evaluation. Default 1000.
+	TimeoutMS int `toml:"timeout_ms"`
+}
+
 // Agent is the policy for one SPIFFE ID.
 type Agent struct {
 	SPIFFEID   string       `toml:"spiffe_id"`
@@ -192,6 +209,9 @@ func (c *Config) applyDefaults() {
 			c.GitHub.GitHost = "github.com"
 		}
 	}
+	if c.PDP != nil && c.PDP.TimeoutMS == 0 {
+		c.PDP.TimeoutMS = pdpTimeoutDefault
+	}
 	if c.AWS != nil && c.AWS.STSEndpoint == "" && c.AWS.Region != "" {
 		c.AWS.STSEndpoint = "https://sts." + c.AWS.Region + ".amazonaws.com"
 	}
@@ -220,6 +240,11 @@ func (c *Config) resolvePaths(dir string) {
 	}
 	if c.GitHub != nil {
 		abs(&c.GitHub.PrivateKeyFile)
+	}
+	if c.PDP != nil {
+		abs(&c.PDP.CAFile)
+		abs(&c.PDP.ClientCertFile)
+		abs(&c.PDP.ClientKeyFile)
 	}
 	for i := range c.Agents {
 		if a := c.Agents[i].AWS; a != nil {

@@ -20,6 +20,10 @@ const (
 	// sessionPolicyLengthMax is the STS limit on the plain-text inline session
 	// policy (AWS STS API Reference, AssumeRole, request parameter Policy).
 	sessionPolicyLengthMax = 2048
+	// pdpTimeoutDefault and pdpTimeoutMax bound one PDP evaluation, in
+	// milliseconds. Every CONNECT waits for it.
+	pdpTimeoutDefault = 1000
+	pdpTimeoutMax     = 30000
 )
 
 var (
@@ -53,6 +57,9 @@ func (c *Config) validate() error {
 		return err
 	}
 	if err := c.validateAWS(); err != nil {
+		return err
+	}
+	if err := c.validatePDP(); err != nil {
 		return err
 	}
 	agents, err := c.validateAgents(trustDomains)
@@ -187,6 +194,25 @@ func (c *Config) validateAWS() error {
 	// Tools Reference Guide, "Container credential provider").
 	if !isLoopback(a.CredentialsListen) {
 		return invalid("aws.credentials_listen must be a loopback address")
+	}
+	return nil
+}
+
+func (c *Config) validatePDP() error {
+	p := c.PDP
+	if p == nil {
+		return nil
+	}
+	// AuthZEN 1.0 §11.1: the PEP-PDP connection must be protected; this
+	// binding is HTTPS (§10).
+	if err := requireHTTPS("pdp.endpoint", p.Endpoint); err != nil {
+		return err
+	}
+	if (p.ClientCertFile == "") != (p.ClientKeyFile == "") {
+		return invalid("pdp.client_cert_file and pdp.client_key_file go together")
+	}
+	if p.TimeoutMS < 1 || p.TimeoutMS > pdpTimeoutMax {
+		return invalid("pdp.timeout_ms must be between 1 and %d", pdpTimeoutMax)
 	}
 	return nil
 }
