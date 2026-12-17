@@ -6,7 +6,7 @@
 | --- | --- |
 | SPIFFE ID | [SPIFFE-ID](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md) §2 |
 | X509-SVID | [X509-SVID](https://github.com/spiffe/spiffe/blob/main/standards/X509-SVID.md) §2, §4, §5 |
-| JWT-SVID | [JWT-SVID](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md) §2, §3, §4 |
+| JWT-SVID | [JWT-SVID](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md) §2, §3, §4, §6 |
 | Trust bundles | [SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md) §3, §4 (`spiffe_sequence` §4.1.1, `spiffe_refresh_hint` §4.1.2, `keys` §4.1.3, key type and use §4.2.1, §4.2.2), §6.1 |
 | Certificates, name constraints | [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280) §4.2.1.10, §6 |
 | JWT, JWS, JWK, JWA | [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519), [RFC 7515](https://www.rfc-editor.org/rfc/rfc7515), [RFC 7517](https://www.rfc-editor.org/rfc/rfc7517), [RFC 7518](https://www.rfc-editor.org/rfc/rfc7518) |
