@@ -143,6 +143,9 @@ func TestRefreshKeepsBundleInUse(t *testing.T) {
 		"same spiffe_sequence, other keys": func(f refreshFixture) {
 			f.write(t, f.jwtPath, spiffeBundle(t, other, 5, -1))
 		},
+		"spiffe_sequence dropped": func(f refreshFixture) {
+			f.write(t, f.jwtPath, other.JWKS(t))
+		},
 		"X.509 bundle does not parse": func(f refreshFixture) {
 			f.write(t, f.pemPath,
 				[]byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"))

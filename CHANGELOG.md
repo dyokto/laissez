@@ -4,7 +4,7 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 
 ## Unreleased
 
-- Trust bundle files are re-read every five minutes, sooner if a SPIFFE bundle's `spiffe_refresh_hint` asks for it, and on SIGHUP. Before this they were read once at startup, and a rotated CA or JWT key was refused with 407 until laissez restarted. A file that does not parse, or a SPIFFE bundle whose `spiffe_sequence` has not gone up, keeps the bundle in use. A SPIFFE bundle with an empty `keys` array revokes the trust domain's JWT-SVID keys.
+- Trust bundle files are re-read every five minutes, sooner if a SPIFFE bundle's `spiffe_refresh_hint` asks for it, and on SIGHUP. Before this they were read once at startup, and a rotated CA or JWT key was refused with 407 until laissez restarted. A file that does not parse, or a SPIFFE bundle whose `spiffe_sequence` is missing or has not gone up, keeps the bundle in use. A SPIFFE bundle with an empty `keys` array revokes the trust domain's JWT-SVID keys.
 - Keys with an unknown `kty` or a `use` other than `jwt-svid` are now skipped in a JWT bundle (SPIFFE bundle §4.2.1, §4.2.2). Before, one such key made laissez refuse the whole file.
 
 ## v0.2.0 (2026-12-05)

@@ -101,8 +101,10 @@ func (s *bundleState) trustDomain() *TrustDomain {
 // Refresh re-reads every bundle file and installs what changed.
 //
 // A file that cannot be read or parsed leaves the bundle in use in place.
-// So does a SPIFFE bundle whose spiffe_sequence is not above the one in
-// use, since §4.1.1 requires the sequence to increase with every change.
+// So does a JWT bundle whose spiffe_sequence is missing or not above the
+// one in use, since §4.1.1 requires the sequence to increase with every
+// change. The X.509 file is PEM and has no sequence, so an older copy of
+// it is installed like any other change.
 // A JWT bundle that parses but holds no JWT-SVID key is installed: under
 // §4.1.3 the trust domain has revoked its keys, and its JWT-SVIDs are
 // refused from then on.
@@ -157,8 +159,8 @@ func (r *Refresher) refreshJWT(s *bundleState) bool {
 		return false
 	}
 	bundle, err := ParseJWTBundle(data)
-	if err == nil && bundle.HasSequence && s.jwt.HasSequence && bundle.Sequence <= s.jwt.Sequence {
-		err = fmt.Errorf("spiffe_sequence %d is not above %d", bundle.Sequence, s.jwt.Sequence)
+	if err == nil {
+		err = checkSequence(s.jwt, bundle)
 	}
 	if err != nil {
 		s.rejectedJWT = digest
@@ -174,6 +176,23 @@ func (r *Refresher) refreshJWT(s *bundleState) bool {
 	r.log.Info("trust bundle reloaded", "trust_domain", s.files.TrustDomain,
 		"file", s.files.JWTFile, "keys", len(bundle.Keys))
 	return true
+}
+
+// checkSequence refuses a bundle that would undo a newer one: once the
+// bundle in use has a spiffe_sequence, the next must have a higher one
+// (§4.1.1). A bundle without one, such as a plain JWKS written over a
+// SPIFFE bundle, could be an older copy, so it is refused too.
+func checkSequence(inUse, next *JWTBundle) error {
+	if !inUse.HasSequence {
+		return nil
+	}
+	if !next.HasSequence {
+		return fmt.Errorf("no spiffe_sequence; the bundle in use has %d", inUse.Sequence)
+	}
+	if next.Sequence <= inUse.Sequence {
+		return fmt.Errorf("spiffe_sequence %d is not above %d", next.Sequence, inUse.Sequence)
+	}
+	return nil
 }
 
 func (r *Refresher) keep(s *bundleState, file string, err error) {
