@@ -32,8 +32,7 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 	cancel()
 	// An identity that expired before or during the dial is a deny, not an
 	// unreachable host.
-	if errors.Is(lifetime.Err(), context.DeadlineExceeded) ||
-		(!expires.IsZero() && !time.Now().Before(expires)) {
+	if errors.Is(lifetime.Err(), context.DeadlineExceeded) {
 		if upstream != nil {
 			_ = upstream.Close()
 		}
@@ -47,11 +46,6 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 		event.Reason = "upstream unreachable"
 		p.record(event)
 		http.Error(w, "upstream unreachable", http.StatusBadGateway)
-		return
-	}
-	// The server is shutting down.
-	if lifetime.Err() != nil {
-		_ = upstream.Close()
 		return
 	}
 	client := p.allowConnect(w, event, "tunnel")
