@@ -4,7 +4,7 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 
 ## Unreleased
 
-- A CONNECT tunnel now closes when the earliest of the agent's presented identities expires, even while traffic is flowing. Before this, a tunnel opened with a short-lived SVID stayed open after it expired until it went idle or a side closed it. An identity that expires before the tunnel is allowed gets 403, not 502. Identities without an expiry still close on the idle timeout.
+- A CONNECT tunnel, including one laissez intercepts for GitHub, now closes when the earliest of the agent's presented identities expires, even while traffic is flowing. Before this, a tunnel opened with a short-lived SVID stayed open after it expired until it went idle or a side closed it. An identity that expires before the tunnel is allowed gets 403, not 502. Identities without an expiry still close on the idle timeout.
 
 ## v0.3.0 (2026-12-18)
 

@@ -170,6 +170,56 @@ func TestTunnelClosesWhenIdentityExpires(t *testing.T) {
 	}
 }
 
+// An intercepted connection ends when the identity that opened it expires,
+// not at the idle timeout, even if the agent keeps it alive.
+func TestInterceptClosesWhenIdentityExpires(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	jwt := h.signer.SVID(t, coder, "laissez", 2*time.Second)
+	conn, err := tls.Dial("tcp", h.running.ProxyAddr,
+		&tls.Config{RootCAs: h.agentCAs, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	connect := "CONNECT api.github.com:443 HTTP/1.1\r\nHost: api.github.com:443\r\n" +
+		"Proxy-Authorization: Bearer " + jwt + "\r\n\r\n"
+	if _, err := conn.Write([]byte(connect)); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("CONNECT status %d", resp.StatusCode)
+	}
+	inner := tls.Client(conn, &tls.Config{ServerName: "api.github.com",
+		RootCAs: h.agentCAs, MinVersion: tls.VersionTLS12})
+	reader := bufio.NewReader(inner)
+	req, _ := http.NewRequest(http.MethodGet, "https://api.github.com/user", nil)
+	if err := req.Write(inner); err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.ReadResponse(reader, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("request before expiry: status %d", resp.StatusCode)
+	}
+	// Leave the connection idle past the expiry. The idle timeout is far
+	// longer, so only the expiry can close it within the deadline.
+	_ = inner.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, err = reader.ReadByte()
+	var timeout net.Error
+	if err == nil || (errors.As(err, &timeout) && timeout.Timeout()) {
+		t.Fatalf("intercepted connection outlived the identity: %v", err)
+	}
+}
+
 func TestConnectDenials(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	other := h.signer.SVID(t, "spiffe://other.org/agent/coder", "laissez", time.Minute)

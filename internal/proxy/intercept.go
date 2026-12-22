@@ -68,7 +68,16 @@ func (p *Proxy) interceptConnect(w http.ResponseWriter, r *http.Request, event a
 		MaxHeaderBytes:    headerBytesMax,
 		ErrorLog:          slog.NewLogLogger(p.opts.Log.Handler(), slog.LevelWarn),
 	}
-	stop := context.AfterFunc(r.Context(), func() { _ = tlsConn.Close() })
+	// The connection ends when the identity that opened it expires, like a
+	// pass-through tunnel, so a keep-alive connection or a long request
+	// does not outlive it. authorizeIntercepted still checks each request.
+	lifetime := r.Context()
+	if !s.identity.Expires.IsZero() {
+		var end context.CancelFunc
+		lifetime, end = context.WithDeadline(lifetime, s.identity.Expires)
+		defer end()
+	}
+	stop := context.AfterFunc(lifetime, func() { _ = tlsConn.Close() })
 	defer stop()
 	_ = server.Serve(newSingleConnListener(tlsConn))
 }
