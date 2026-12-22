@@ -1,11 +1,20 @@
 package proxy
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/dyokto/laissez/internal/audit"
+	"github.com/dyokto/laissez/internal/destination"
 )
 
 // tcpPair returns the two ends of a loopback TCP connection.
@@ -156,5 +165,51 @@ func TestSpliceClosesTunnelToPeerThatStopsReading(t *testing.T) {
 		case <-deadline:
 			t.Fatal("tunnel to a peer that stopped reading was not closed")
 		}
+	}
+}
+
+func TestSpliceEndsAtIdentityDeadline(t *testing.T) {
+	agent, a := tcpPair(t)
+	b, upstream := tcpPair(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan bool, 1)
+	go func() { done <- spliceUntil(ctx, a, b) }()
+	select {
+	case idle := <-done:
+		if idle || ctx.Err() != context.DeadlineExceeded {
+			t.Fatalf("idle=%v context=%v", idle, ctx.Err())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("deadline did not close tunnel")
+	}
+	for _, peer := range []net.Conn{agent, upstream} {
+		_ = peer.SetReadDeadline(time.Now().Add(time.Second))
+		if _, err := peer.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Errorf("peer read: %v", err)
+		}
+	}
+}
+
+func TestTunnelDeniesIdentityExpiredBeforeAllow(t *testing.T) {
+	var log bytes.Buffer
+	p := &Proxy{opts: Options{
+		Upstream: &Upstream{},
+		Audit:    audit.New(&log, time.Now),
+		Log:      slog.New(slog.DiscardHandler),
+	}}
+	dest, err := destination.ParseConnectTarget("pypi.org:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodConnect, "pypi.org:443", nil)
+	p.tunnel(w, r, audit.Event{Method: http.MethodConnect}, dest, time.Now().Add(-time.Second))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status %d, want 403", w.Code)
+	}
+	if !strings.Contains(log.String(), `"decision":"deny"`) ||
+		!strings.Contains(log.String(), `"reason":"tunnel authorization expired"`) {
+		t.Fatalf("audit: %s", log.String())
 	}
 }
