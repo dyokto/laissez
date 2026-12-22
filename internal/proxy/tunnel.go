@@ -30,6 +30,16 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 	ctx, cancel := context.WithTimeout(lifetime, DialTimeout)
 	upstream, err := p.opts.Upstream.Dial(ctx, "tcp", dest.String())
 	cancel()
+	// An identity that expired before or during the dial is a deny, not an
+	// unreachable host.
+	if errors.Is(lifetime.Err(), context.DeadlineExceeded) ||
+		(!expires.IsZero() && !time.Now().Before(expires)) {
+		if upstream != nil {
+			_ = upstream.Close()
+		}
+		p.deny(w, event, http.StatusForbidden, "tunnel authorization expired")
+		return
+	}
 	if err != nil {
 		p.opts.Log.Warn("tunnel dial failed", "destination", dest.String(), "error", err)
 		event.Decision = audit.DecisionError
@@ -39,9 +49,9 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 		http.Error(w, "upstream unreachable", http.StatusBadGateway)
 		return
 	}
-	if lifetime.Err() != nil || (!expires.IsZero() && !time.Now().Before(expires)) {
+	// The server is shutting down.
+	if lifetime.Err() != nil {
 		_ = upstream.Close()
-		p.deny(w, event, http.StatusForbidden, "tunnel authorization expired")
 		return
 	}
 	client := p.allowConnect(w, event, "tunnel")

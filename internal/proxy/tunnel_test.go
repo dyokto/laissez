@@ -1,12 +1,20 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/dyokto/laissez/internal/audit"
+	"github.com/dyokto/laissez/internal/destination"
 )
 
 // tcpPair returns the two ends of a loopback TCP connection.
@@ -180,5 +188,28 @@ func TestSpliceEndsAtIdentityDeadline(t *testing.T) {
 		if _, err := peer.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 			t.Errorf("peer read: %v", err)
 		}
+	}
+}
+
+func TestTunnelDeniesIdentityExpiredBeforeAllow(t *testing.T) {
+	var log bytes.Buffer
+	p := &Proxy{opts: Options{
+		Upstream: &Upstream{},
+		Audit:    audit.New(&log, time.Now),
+		Log:      slog.New(slog.DiscardHandler),
+	}}
+	dest, err := destination.ParseConnectTarget("pypi.org:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodConnect, "pypi.org:443", nil)
+	p.tunnel(w, r, audit.Event{Method: http.MethodConnect}, dest, time.Now().Add(-time.Second))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("status %d, want 403", w.Code)
+	}
+	if !strings.Contains(log.String(), `"decision":"deny"`) ||
+		!strings.Contains(log.String(), `"reason":"tunnel authorization expired"`) {
+		t.Fatalf("audit: %s", log.String())
 	}
 }

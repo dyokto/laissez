@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -111,6 +113,60 @@ func TestTunnelPassesThroughWithoutCredential(t *testing.T) {
 	// A tunnel is opaque: laissez neither adds nor removes anything.
 	if body["authorization"] != "Basic agent-own" {
 		t.Fatalf("tunnel altered Authorization: %q", body["authorization"])
+	}
+}
+
+// A tunnel ends when the identity that opened it expires, even while it is
+// carrying traffic.
+func TestTunnelClosesWhenIdentityExpires(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	jwt := h.signer.SVID(t, "spiffe://example.org/agent/reader", "laissez", 2*time.Second)
+	conn, err := tls.Dial("tcp", h.running.ProxyAddr,
+		&tls.Config{RootCAs: h.agentCAs, MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	connect := "CONNECT pypi.org:443 HTTP/1.1\r\nHost: pypi.org:443\r\n" +
+		"Proxy-Authorization: Bearer " + jwt + "\r\n\r\n"
+	if _, err := conn.Write([]byte(connect)); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("CONNECT status %d", resp.StatusCode)
+	}
+	inner := tls.Client(conn, &tls.Config{ServerName: "pypi.org",
+		RootCAs: h.proxyCA.Pool(), MinVersion: tls.VersionTLS12})
+	reader := bufio.NewReader(inner)
+	served := 0
+	var closed error
+	deadline := time.Now().Add(6 * time.Second)
+	for closed == nil && time.Now().Before(deadline) {
+		_ = inner.SetDeadline(time.Now().Add(3 * time.Second))
+		req, _ := http.NewRequest(http.MethodGet, "https://pypi.org/simple/", nil)
+		if closed = req.Write(inner); closed != nil {
+			break
+		}
+		resp, err := http.ReadResponse(reader, req)
+		if closed = err; closed != nil {
+			break
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		served++
+		time.Sleep(100 * time.Millisecond)
+	}
+	var timeout net.Error
+	if closed == nil || (errors.As(closed, &timeout) && timeout.Timeout()) {
+		t.Fatalf("tunnel outlived the identity: %v", closed)
+	}
+	if served == 0 {
+		t.Fatal("tunnel carried no traffic before expiry")
 	}
 }
 
