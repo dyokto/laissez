@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Before 1.0, breaking changes bump the minor version and are listed first.
 
+## Unreleased
+
+- A CONNECT tunnel now closes when the earliest of the agent's presented identities expires, even while traffic is flowing. Before this, a tunnel opened with a short-lived SVID stayed open after it expired until it went idle or a side closed it. An identity that expires before the tunnel is allowed gets 403, not 502. Identities without an expiry still close on the idle timeout.
+
 ## v0.3.0 (2026-12-18)
 
 - An optional `[pdp]` table makes laissez ask an OpenID AuthZEN 1.0 PDP (Access Evaluation API, §6) about every authenticated CONNECT, before its own policy: subject `Spiffe` / SPIFFE ID, action `CONNECT`, resource `destination` / `host:port`. A deny is 403; no decision (PDP down, timeout, a response that is not a Decision with a boolean `decision`) is 503. The local `[[agent]]` table still has to allow the destination and still decides the credential. Audit records of the CONNECT carry the evaluation's `X-Request-ID` as `pdp_request_id`.
