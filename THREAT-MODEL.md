@@ -40,5 +40,5 @@ This is the threat model for laissez v0. It names what laissez is meant to stop,
 - **Local users on the AWS credentials endpoint.** The endpoint listens on loopback with no peer check; any local process holding a valid JWT-SVID or token gets that agent's AWS session. Protect the token files with file permissions.
 - **A compromised laissez host or operator.** Whoever controls the host can read the App key, the AWS credentials and process memory, and can change the policy.
 - **Shared tokens between agents with identical scopes.** Two agents with the same GitHub installation, repositories and permissions share one cached token. The audit log still records which agent used it.
-- **Long-lived root credentials.** v0 reads its AWS credentials from the environment and the GitHub App key from a file. Running laissez itself with short-lived credentials (an instance role, or its own SPIFFE identity via RFC 8693 in v0.2) is the operator's choice today.
+- **Long-lived root credentials.** v0 reads its AWS credentials from the environment and the GitHub App key from a file. Running laissez itself with short-lived credentials (an instance role, for example) is the operator's choice today.
 - **Upstream compromise.** If GitHub, STS or a tunnelled host is compromised or serves a valid certificate it should not, laissez cannot tell.
