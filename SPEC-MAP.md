@@ -20,7 +20,7 @@
 | Container credentials | [Container credential provider](https://docs.aws.amazon.com/sdkref/latest/guide/feature-container-credentials.html) |
 | Access decisions | [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html) §5.1 to §5.5, §6.1, §6.2, §10.1, §10.1.1, §10.1.3, §11.5 |
 | Configuration | [TOML v1.0.0](https://toml.io/en/v1.0.0) |
-| Roadmap (v0.2) | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) OAuth 2.0 Token Exchange |
+| Not implemented | [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693) OAuth 2.0 Token Exchange |
 
 ## Deviations
 

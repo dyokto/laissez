@@ -36,6 +36,6 @@ The AWS variables are needed only when the agent has an `[agent.aws]` policy. Th
 - It does not inspect or filter bodies. There is no DLP.
 - It does not forward plain `http://` requests. Only CONNECT is served.
 - It has no wildcard host rules. Each host:port is listed.
-- v0 does not do GCP credentials, generic RFC 8693 token exchange, DPoP, or WIMSE workload identity tokens. RFC 8693 exchange is planned for v0.2, against [dyokto/omega](https://github.com/dyokto/omega).
+- v0 does not do GCP credentials, generic RFC 8693 token exchange, DPoP, or WIMSE workload identity tokens. RFC 8693 exchange against [dyokto/omega](https://github.com/dyokto/omega) is not scheduled.
 - It does not fetch trust bundles from a SPIFFE Workload API or federation endpoint. Bundles are files, written by something else (spiffe-helper, a job that fetches a bundle endpoint) and re-read by laissez.
 - It is not a sandbox. An agent that can reach the network without the proxy is not covered; enforce that with the platform (network policy, firewall, container egress rules).
