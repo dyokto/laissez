@@ -20,8 +20,14 @@ const spliceBufferSize = 32 << 10
 // dialed before the 200 is sent, so an unreachable host is a 502, not an
 // open tunnel that closes at once.
 func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event,
-	dest destination.Destination) {
-	ctx, cancel := context.WithTimeout(r.Context(), DialTimeout)
+	dest destination.Destination, expires time.Time) {
+	lifetime := r.Context()
+	if !expires.IsZero() {
+		var end context.CancelFunc
+		lifetime, end = context.WithDeadline(lifetime, expires)
+		defer end()
+	}
+	ctx, cancel := context.WithTimeout(lifetime, DialTimeout)
 	upstream, err := p.opts.Upstream.Dial(ctx, "tcp", dest.String())
 	cancel()
 	if err != nil {
@@ -33,22 +39,30 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, event audit.Event
 		http.Error(w, "upstream unreachable", http.StatusBadGateway)
 		return
 	}
+	if lifetime.Err() != nil || (!expires.IsZero() && !time.Now().Before(expires)) {
+		_ = upstream.Close()
+		p.deny(w, event, http.StatusForbidden, "tunnel authorization expired")
+		return
+	}
 	client := p.allowConnect(w, event, "tunnel")
 	if client == nil {
 		_ = upstream.Close()
 		return
 	}
-	// Shutting the server down cancels the request context and closes the
-	// tunnel.
-	stop := context.AfterFunc(r.Context(), func() {
+	if spliceUntil(lifetime, client, upstream) {
+		p.opts.Log.Info("tunnel closed after idle timeout", "destination", dest.String(),
+			"agent", event.Agent, "idle", tunnelIdleTimeout)
+	}
+}
+
+// Identity expiry and server shutdown both interrupt a blocked copy.
+func spliceUntil(lifetime context.Context, client, upstream net.Conn) bool {
+	stop := context.AfterFunc(lifetime, func() {
 		_ = client.Close()
 		_ = upstream.Close()
 	})
 	defer stop()
-	if splice(client, upstream, tunnelIdleTimeout) {
-		p.opts.Log.Info("tunnel closed after idle timeout", "destination", dest.String(),
-			"agent", event.Agent, "idle", tunnelIdleTimeout)
-	}
+	return splice(client, upstream, tunnelIdleTimeout)
 }
 
 // splice copies both directions until both are done, half-closing each

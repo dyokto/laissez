@@ -133,7 +133,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	route := p.opts.Policy.Route(id.ID, dest)
 	switch route.Kind {
 	case policy.KindTunnel:
-		p.tunnel(w, r, event, dest)
+		p.tunnel(w, r, event, dest, id.Expires)
 	case policy.KindGitHubAPI, policy.KindGitHubGit:
 		p.interceptConnect(w, r, event, session{identity: id, dest: dest, route: route})
 	default:

@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -155,6 +156,29 @@ func TestSpliceClosesTunnelToPeerThatStopsReading(t *testing.T) {
 			_, _ = agent.Write([]byte{'x'})
 		case <-deadline:
 			t.Fatal("tunnel to a peer that stopped reading was not closed")
+		}
+	}
+}
+
+func TestSpliceEndsAtIdentityDeadline(t *testing.T) {
+	agent, a := tcpPair(t)
+	b, upstream := tcpPair(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	done := make(chan bool, 1)
+	go func() { done <- spliceUntil(ctx, a, b) }()
+	select {
+	case idle := <-done:
+		if idle || ctx.Err() != context.DeadlineExceeded {
+			t.Fatalf("idle=%v context=%v", idle, ctx.Err())
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("deadline did not close tunnel")
+	}
+	for _, peer := range []net.Conn{agent, upstream} {
+		_ = peer.SetReadDeadline(time.Now().Add(time.Second))
+		if _, err := peer.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Errorf("peer read: %v", err)
 		}
 	}
 }
