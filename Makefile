@@ -1,4 +1,4 @@
-.PHONY: build test lint vuln fuzz demo demo-gif format clean
+.PHONY: build test test-spire lint vuln fuzz demo demo-gif format clean
 
 BINARY_NAME=laissez
 FUZZTIME ?= 20s
@@ -8,6 +8,10 @@ build:
 
 test:
 	go test -race -cover ./...
+
+# laissez against a real SPIRE server and agent. Needs Docker.
+test-spire:
+	./test/spire/run.sh
 
 lint:
 	test -z "$$(gofmt -l .)"

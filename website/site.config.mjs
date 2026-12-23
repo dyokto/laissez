@@ -11,8 +11,8 @@ export default {
     'An AI agent sends its HTTPS traffic through laissez and proves who it is with its SPIFFE workload identity. laissez attaches a GitHub or AWS credential it mints for that agent, scoped to the agent\'s policy and valid for under an hour. Hosts the policy does not name are refused at CONNECT, and every decision goes to a JSON Lines audit log.',
   facts: ['Go', 'one static binary', 'SPIFFE', 'Apache-2.0'],
   status: {
-    label: 'Pre-alpha (v0.1.0).',
-    text: 'It runs end to end against fakes but has not been run against real GitHub, AWS or SPIRE, and the configuration format may change.',
+    label: 'Pre-alpha (v0.3.1).',
+    text: 'CI runs it against a real SPIRE server and agent. GitHub and AWS are still fakes in the tests, and the configuration format may change.',
   },
   failClosed:
     'A host the policy does not name, an identity that cannot be verified, or an audit record that cannot be written is a refusal. There is no flag that skips verification.',
