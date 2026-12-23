@@ -29,6 +29,7 @@ retry() {
   echo "gave up: $*"; cat /tmp/retry.log; exit 1
 }
 
+reloaded() { [ "$(grep -c "bundle reloaded.*bundle.json" /work/laissez.log)" -ge "$1" ]; }
 fetch_x509() { as "$1" "spire-agent api fetch x509 -socketPath /run/spire/agent.sock -write /work/$1"; }
 fetch_jwt() { as "$1" "spire-agent api fetch jwt -timeout 30s -audience $2 -socketPath /run/spire/agent.sock -output json" | jq -er '.[0].svids[0].svid'; }
 
@@ -93,9 +94,19 @@ new_jwt=$(as coder "spire-agent api fetch jwt -timeout 30s -audience laissez,rot
 bearer "407 000" "new key, bundle not re-read yet" "$new_jwt" $url
 write_bundles
 pkill -HUP -x laissez
-sleep 1
+retry reloaded 1
 bearer "200 200" "new key, after SIGHUP" "$new_jwt" $url
 bearer "200 200" "old key, still in the bundle" "$jwt" $url
+
+echo "== old JWT authority revoked in SPIRE"
+old=$(server localauthority jwt show -output json | jq -er .old.authority_id)
+server localauthority jwt taint -authorityID "$old" > /dev/null
+server localauthority jwt revoke -authorityID "$old" > /dev/null
+write_bundles
+pkill -HUP -x laissez
+retry reloaded 2
+bearer "407 000" "old key, removed from the bundle" "$jwt" $url
+bearer "200 200" "new key" "$new_jwt" $url
 
 echo "audit records: $(jq -r .decision /work/laissez/audit.jsonl | sort | uniq -c | tr -s ' \n' ' ')"
 exit "$fail"
