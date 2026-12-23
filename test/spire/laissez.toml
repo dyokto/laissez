@@ -1,0 +1,22 @@
+[proxy]
+listen = "0.0.0.0:8443"
+tls_cert_file = "/work/laissez/svid.0.pem"
+tls_key_file = "/work/laissez/svid.0.key"
+
+[ca]
+cert_file = "/work/laissez/ca.pem"
+
+[audit]
+file = "/work/laissez/audit.jsonl"
+
+[jwt_svid]
+audience = "laissez"
+
+[[trust_domain]]
+name = "example.org"
+x509_bundle_file = "/work/bundle.pem"
+jwt_bundle_file = "/work/bundle.json"
+
+[[agent]]
+spiffe_id = "spiffe://example.org/agent/coder"
+allow_hosts = ["upstream.test:8080"]

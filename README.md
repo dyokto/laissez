@@ -14,7 +14,7 @@ An egress credential broker for AI agents. The agent holds no long-lived secret:
 </picture>
 
 > [!IMPORTANT]
-> laissez is pre-alpha. It runs end to end against fakes but has not been run against real GitHub, AWS or SPIRE, and the configuration format may change.
+> laissez is pre-alpha. CI runs it against a real SPIRE 1.17 server and agent. GitHub and AWS are still fakes in the tests, and the configuration format may change.
 
 ## Install
 
