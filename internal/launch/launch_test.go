@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -470,6 +471,16 @@ func TestCommandDoesNotStartIfGitWouldSkipTheBroker(t *testing.T) {
 	}
 	if f.fake.revoked != 1 {
 		t.Errorf("token revoked %d times, want 1", f.fake.revoked)
+	}
+}
+
+func TestCommandDoesNotStartIfGitCannotBeChecked(t *testing.T) {
+	f := newFixture(t, "echo started")
+	t.Setenv("PATH", t.TempDir())
+	f.opts.Command[0] = "/bin/sh"
+	_, err := Run(t.Context(), f.opts)
+	if !errors.Is(err, exec.ErrNotFound) || f.stdout.Len() != 0 {
+		t.Fatalf("err %v, stdout %q", err, f.stdout.String())
 	}
 }
 

@@ -14,7 +14,8 @@ import (
 func checkGit(ctx context.Context, environ []string, c child) error {
 	git, err := exec.LookPath("git")
 	if err != nil {
-		return nil //nolint:nilerr // no git, nothing to go around
+		// The command may still find a git that this check has not seen.
+		return fmt.Errorf("git is needed, to check that it would use laissez: %w", err)
 	}
 	want := c.proxyURL()
 	for _, repo := range c.repositories {
