@@ -24,6 +24,7 @@ const (
 // GitSSH runs the user's ssh command with args, unless ssh would connect to
 // GitHub: that would use the user's own key and skip the broker. ssh itself
 // resolves the host (ssh(1), -G), so aliases in ssh_config are seen through.
+// The check is by name: an IP address of GitHub is not recognised.
 // It returns only on failure.
 func GitSSH(ctx context.Context, args []string) error {
 	command := sshCommand(ctx)
