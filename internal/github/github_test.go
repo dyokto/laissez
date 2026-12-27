@@ -175,6 +175,25 @@ func TestTokenRejectsBroaderGrant(t *testing.T) {
 	}
 }
 
+// GitHub gives every installation token metadata=read, asked for or not.
+func TestTokenAcceptsMandatoryMetadataRead(t *testing.T) {
+	granted := func(level string) func(tokenRequest) any {
+		return func(req tokenRequest) any {
+			r := echoScope(req).(map[string]any)
+			r["permissions"] = map[string]string{"contents": "read", "metadata": level}
+			return r
+		}
+	}
+	c, _ := newTestClient(t, granted("read"))
+	if _, err := c.Token(context.Background(), scope()); err != nil {
+		t.Fatalf("metadata=read: %v", err)
+	}
+	c, _ = newTestClient(t, granted("write"))
+	if _, err := c.Token(context.Background(), scope()); !errors.Is(err, ErrMint) {
+		t.Fatalf("metadata=write: %v, want ErrMint", err)
+	}
+}
+
 func TestTokenRefusesUnscoped(t *testing.T) {
 	c, fake := newTestClient(t, echoScope)
 	s := scope()

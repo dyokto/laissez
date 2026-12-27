@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Before 1.0, breaking changes bump the minor version and are listed first.
 
+## Unreleased
+
+- `metadata = "read"` in the token response is accepted even if the policy does not ask for it. GitHub adds it to every installation token, and laissez refused such a token as broader than requested.
+
 ## v0.3.1 (2026-12-23)
 
 - A CONNECT tunnel, including one laissez intercepts for GitHub, now closes when the earliest of the agent's presented identities expires, even while traffic is flowing. Before this, a tunnel opened with a short-lived SVID stayed open after it expired until it went idle or a side closed it. An identity that expires before the tunnel is allowed gets 403, not 502. Identities without an expiry still close on the idle timeout.
