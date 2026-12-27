@@ -215,6 +215,14 @@ func (c *Client) mint(ctx context.Context, scope *policy.GitHubScope) (Token, er
 		return Token{}, fmt.Errorf("%w: response: %w", ErrMint, err)
 	}
 	if err := c.checkResponse(scope, &parsed); err != nil {
+		if parsed.Token == "" {
+			return Token{}, err
+		}
+		// Nobody will use this token, but it works until it is revoked.
+		refused := Token{Value: parsed.Token}
+		if revokeErr := c.Revoke(context.WithoutCancel(ctx), refused); revokeErr != nil {
+			err = fmt.Errorf("%w; %w", err, revokeErr)
+		}
 		return Token{}, err
 	}
 	return Token{Value: parsed.Token, ExpiresAt: parsed.ExpiresAt}, nil

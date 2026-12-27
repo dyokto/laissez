@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/dyokto/laissez/internal/policy"
 )
 
 func answering(t *testing.T, status int, body string, got *http.Request) *Client {
@@ -66,5 +68,31 @@ func TestRevoke(t *testing.T) {
 	client = answering(t, http.StatusBadGateway, "", &got)
 	if err := client.Revoke(t.Context(), token); err == nil {
 		t.Fatal("a refused revocation was reported as done")
+	}
+}
+
+func TestRefusedGrantIsRevoked(t *testing.T) {
+	var revoked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && r.URL.Path == "/installation/token" {
+			revoked = append(revoked, r.Header.Get("Authorization"))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"token":"ghs_broad","expires_at":"2999-01-01T00:00:00Z",` +
+			`"permissions":{"contents":"write"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	client := NewClient("123", testKey(t), srv.URL, srv.Client(), time.Now)
+	_, err := client.Token(t.Context(), &policy.GitHubScope{
+		InstallationID: 42, Repositories: []string{"app"},
+		Permissions: map[string]string{"contents": "read"},
+	})
+	if !errors.Is(err, ErrMint) {
+		t.Fatalf("err = %v, want ErrMint", err)
+	}
+	if len(revoked) != 1 || revoked[0] != APIAuthorization("ghs_broad") {
+		t.Fatalf("revoked %q, want the refused token", revoked)
 	}
 }
