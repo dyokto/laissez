@@ -36,5 +36,6 @@ All other traffic, such as the agent's own API calls, goes out as usual.
 - Commits and pull requests are made as the App, not as you.
 - `gh release upload`, `gh release download`, `gh run download` and Git LFS do not work, because they need hosts or paths that are not brokered.
 - A `remote.<name>.proxy` setting in a repository still sends that remote's git traffic around laissez, unlogged and without its token.
+- The check before the start covers the named repositories only. A git setting for another repository, such as `http.https://github.com/other/.proxy`, can send that repository's traffic around laissez with your own credentials.
 - GitHub Enterprise Server is not supported.
 - An installation token can read any public repository, whatever `--repo` says.
