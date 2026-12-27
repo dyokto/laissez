@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
-	"path"
 	"strings"
 
 	"github.com/dyokto/laissez/internal/audit"
@@ -51,12 +50,6 @@ func (p *Proxy) RunAPIHandler(id identity.Identity, runToken string) http.Handle
 		if !known || !sameToken(token, runToken) {
 			p.deny(w, audit.Event{Method: r.Method, Destination: dest.String()},
 				http.StatusUnauthorized, "no valid run token")
-			return
-		}
-		// The token is laissez's to revoke, not the command's.
-		if strings.EqualFold(path.Clean(r.URL.Path), "/installation/token") {
-			p.deny(w, audit.Event{Method: r.Method, Destination: dest.String()},
-				http.StatusForbidden, "token revocation is not brokered")
 			return
 		}
 		route := p.opts.Policy.Route(id.ID, dest)

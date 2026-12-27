@@ -260,11 +260,13 @@ func TestBrokerRefusesOtherCallers(t *testing.T) {
 		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" \
 			-H "Authorization: token $GH_TOKEN" http://uploads.github.com/user
 		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" -X DELETE \
-			-H "Authorization: token $GH_TOKEN" http://api.github.com/installation/token`)
+			-H "Authorization: token $GH_TOKEN" http://api.github.com/installation/token
+		status -w '%{http_code}\n' --cacert "$dir/ca.pem" -x "http://laissez:$GH_TOKEN@$addr" \
+			-X DELETE https://api.github.com/installation/token`)
 	if code := f.run(t); code != 0 {
 		t.Fatalf("exit %d\n%s", code, f.stderr.String())
 	}
-	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n403\n"; got != want {
+	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n403\n403\n"; got != want {
 		t.Fatalf("statuses %q, want %q", got, want)
 	}
 	if len(f.fake.apiTokens) != 0 || f.fake.gitDenied != 0 {
@@ -399,6 +401,39 @@ func TestSSHToGitHubIsRefused(t *testing.T) {
 	if err != nil || strings.Count(string(log), "\n") != 1 ||
 		!strings.Contains(string(log), "git@gitlab.com") {
 		t.Fatalf("ssh ran with %q, %v; want gitlab.com only", log, err)
+	}
+}
+
+func TestGitSSHRefusesWhenTheHostIsUnknown(t *testing.T) {
+	for name, answer := range map[string]string{
+		"ssh -G fails": "echo hostname gitlab.com; exit 1", "no hostname": "echo user git",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			ran := filepath.Join(dir, "ran")
+			ssh := filepath.Join(dir, "ssh")
+			script := "#!/bin/sh\nif [ \"$1\" = -G ]; then " + answer +
+				"; exit; fi\ntouch " + ran + "\n"
+			//nolint:gosec // a test program has to be executable
+			if err := os.WriteFile(ssh, []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			self, err := os.Executable()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A subprocess, because GitSSH replaces the process if it allows ssh.
+			//nolint:gosec // this test binary
+			cmd := exec.CommandContext(t.Context(), self, GitSSHArg, "git@gitlab.com", "x")
+			cmd.Env = append(os.Environ(), envSSHCommand+"="+ssh)
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "cannot tell where ssh would connect") {
+				t.Errorf("err %v, output %s", err, out)
+			}
+			if _, err := os.Stat(ran); !os.IsNotExist(err) {
+				t.Error("ssh ran")
+			}
+		})
 	}
 }
 
