@@ -31,8 +31,8 @@ type Scope struct {
 }
 
 // NewScope reads "owner/name" repositories and "name=read" or "name=write"
-// permissions. With no permissions the command can read contents. One
-// installation token covers one owner, so all repositories must share it.
+// permissions. contents=read is always included; contents=write raises it.
+// One installation token covers one owner, so all repositories must share it.
 func NewScope(repositories, permissions []string) (Scope, error) {
 	s := Scope{Permissions: map[string]string{"contents": "read"}}
 	if len(repositories) == 0 {

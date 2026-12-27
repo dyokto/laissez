@@ -502,3 +502,14 @@ func TestIssuedKeepsEveryLiveToken(t *testing.T) {
 		t.Fatalf("%d tokens kept, want old and new", len(i.tokens))
 	}
 }
+
+func TestNewScopeAlwaysReadsContents(t *testing.T) {
+	for allow, want := range map[string]string{
+		"issues=write": "contents=read,issues=write", "contents=write": "contents=write",
+	} {
+		s, err := NewScope([]string{"acme/app"}, []string{allow})
+		if err != nil || s.PermissionList() != want {
+			t.Errorf("--allow %s: %s, %v; want %s", allow, s.PermissionList(), err, want)
+		}
+	}
+}
