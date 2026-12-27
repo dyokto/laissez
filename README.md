@@ -51,7 +51,7 @@ To run it for real, start from [examples/laissez.toml](examples/laissez.toml), w
 laissez exec --repo owner/app --allow contents=write -- claude
 ```
 
-`git` and `gh` inside the command use a token for that repository only, which the command never sees and which is revoked when it ends. Public repositories stay readable. This needs a GitHub App and has not been run against the real GitHub yet. It is not a sandbox: [docs/exec.md](docs/exec.md) says what it does not stop.
+`git` and `gh` inside the command use a token for that repository only, which the command never sees and which is revoked when it ends. Public repositories stay readable. This needs a GitHub App. It is not a sandbox: [docs/exec.md](docs/exec.md) says what it does not stop.
 
 ## Documentation
 
