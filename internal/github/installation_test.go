@@ -63,7 +63,7 @@ func TestRevoke(t *testing.T) {
 		got.Header.Get("Authorization") != APIAuthorization(token.Value) {
 		t.Fatalf("request = %s %s", got.Method, got.URL.Path)
 	}
-	client = answering(t, http.StatusUnauthorized, "", &got)
+	client = answering(t, http.StatusBadGateway, "", &got)
 	if err := client.Revoke(t.Context(), token); err == nil {
 		t.Fatal("a refused revocation was reported as done")
 	}

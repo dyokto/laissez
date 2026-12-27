@@ -74,7 +74,8 @@ func (c *Client) Revoke(ctx context.Context, token Token) error {
 		return fmt.Errorf("github: revoke token: %w", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
+	// 401 means that the token no longer works, which is what was wanted.
+	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusUnauthorized {
 		return fmt.Errorf("github: revoke token: status %d", resp.StatusCode)
 	}
 	return nil

@@ -65,6 +65,7 @@ type Client struct {
 	http    *http.Client
 	now     func() time.Time
 	cache   *tokencache.Cache[Token]
+	onMint  func(Token)
 }
 
 // NewClient returns a Client. httpClient must have a timeout.
@@ -79,6 +80,10 @@ func NewClient(appID string, key *rsa.PrivateKey, baseURL string, httpClient *ht
 		cache:   tokencache.New[Token](cacheEntriesMax, renewBefore, now),
 	}
 }
+
+// OnMint makes f see every token minted from now on. Call it before the
+// first Token.
+func (c *Client) OnMint(f func(Token)) { c.onMint = f }
 
 // ParsePrivateKey reads a PEM RSA private key, PKCS #1 (what GitHub
 // generates) or PKCS #8.
@@ -132,6 +137,9 @@ func (c *Client) Token(ctx context.Context, scope *policy.GitHubScope) (Token, e
 	}
 	return c.cache.Get(ctx, ScopeKey(scope), func(ctx context.Context) (Token, time.Time, error) {
 		t, err := c.mint(ctx, scope)
+		if err == nil && c.onMint != nil {
+			c.onMint(t)
+		}
 		return t, t.ExpiresAt, err
 	})
 }

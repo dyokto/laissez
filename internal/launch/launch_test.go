@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/cgi"
@@ -21,9 +22,19 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dyokto/laissez/internal/github"
 	"github.com/dyokto/laissez/internal/proxy"
 	"github.com/dyokto/laissez/internal/testpki"
 )
+
+// TestMain lets git in the tests run this binary as "laissez git-ssh".
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == GitSSHArg {
+		fmt.Fprintln(os.Stderr, GitSSH(context.Background(), os.Args[2:]))
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
 
 const minted = "ghs_minted_for_test"
 
@@ -247,11 +258,13 @@ func TestBrokerRefusesOtherCallers(t *testing.T) {
 		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" \
 			-H 'Authorization: token guess' http://api.github.com/user
 		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" \
-			-H "Authorization: token $GH_TOKEN" http://uploads.github.com/user`)
+			-H "Authorization: token $GH_TOKEN" http://uploads.github.com/user
+		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" -X DELETE \
+			-H "Authorization: token $GH_TOKEN" http://api.github.com/installation/token`)
 	if code := f.run(t); code != 0 {
 		t.Fatalf("exit %d\n%s", code, f.stderr.String())
 	}
-	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n"; got != want {
+	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n403\n"; got != want {
 		t.Fatalf("statuses %q, want %q", got, want)
 	}
 	if len(f.fake.apiTokens) != 0 || f.fake.gitDenied != 0 {
@@ -310,5 +323,130 @@ func TestNewScopeRejects(t *testing.T) {
 		if s, err := NewScope(c.repositories, c.permissions); err == nil {
 			t.Errorf("NewScope(%q, %q) = %+v, want an error", c.repositories, c.permissions, s)
 		}
+	}
+}
+
+// userGit gives the fixture a ~/.gitconfig and an ssh that records its
+// arguments and knows the alias github-work.
+func (f *fixture) userGit(t *testing.T, gitconfig string) (sshLog string) {
+	t.Helper()
+	home := filepath.Dir(f.opts.PrivateKeyFile)
+	bin := filepath.Join(home, "bin")
+	sshLog = filepath.Join(home, "ssh.log")
+	script := `#!/bin/sh
+if [ "$1" = -G ]; then
+	case "$*" in
+	*github-work*|*github.com*) echo "hostname GitHub.com" ;;
+	*) echo "hostname gitlab.com" ;;
+	esac
+	exit
+fi
+echo "$*" >> "` + sshLog + `"
+exit 1
+`
+	if err := os.Mkdir(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	//nolint:gosec // a test program has to be executable
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(gitconfig), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.opts.Environ[0] = "PATH=" + bin + ":" + os.Getenv("PATH")
+	return sshLog
+}
+
+func TestUserRuleForSSHDoesNotSkipTheBroker(t *testing.T) {
+	f := newFixture(t, `
+		cd "$WORK"
+		git clone -q https://github.com/acme/app.git one
+		cd one && git switch -qc main
+		git commit -q --allow-empty -m first
+		git push -q origin main`)
+	sshLog := f.userGit(t, "[url \"git@github.com:\"]\n"+
+		"\tinsteadOf = https://github.com/\n\tpushInsteadOf = https://github.com/\n"+
+		"[credential]\n\thelper = store\n")
+	if code := f.run(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, f.stderr.String())
+	}
+	if _, err := os.Stat(sshLog); !os.IsNotExist(err) {
+		t.Error("git used ssh")
+	}
+	home := filepath.Dir(f.opts.PrivateKeyFile)
+	if saved, _ := os.ReadFile(filepath.Join(home, ".git-credentials")); len(saved) != 0 {
+		t.Errorf("git saved a credential: %s", saved)
+	}
+	if !strings.Contains(f.auditLog(t), "git-receive-pack") {
+		t.Error("the push is not in the audit log")
+	}
+}
+
+func TestSSHToGitHubIsRefused(t *testing.T) {
+	f := newFixture(t, `
+		for url in git@github-work:acme/app.git ssh://git@ssh.github.com:443/acme/app.git \
+			github.com:acme/app.git https://github.com/other/repo.git; do
+			git ls-remote "$url" 2>&1 | grep -c 'refusing SSH to github.com'
+		done
+		git ls-remote git@gitlab.com:acme/app.git || true`)
+	sshLog := f.userGit(t, "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n")
+	if code := f.run(t); code != 0 || f.stdout.String() != "1\n1\n1\n1\n" {
+		t.Fatalf("exit %d, %q\n%s", code, f.stdout.String(), f.stderr.String())
+	}
+	log, err := os.ReadFile(sshLog)
+	if err != nil || strings.Count(string(log), "\n") != 1 ||
+		!strings.Contains(string(log), "git@gitlab.com") {
+		t.Fatalf("ssh ran with %q, %v; want gitlab.com only", log, err)
+	}
+}
+
+func TestNoProxyDoesNotSkipTheBroker(t *testing.T) {
+	for _, v := range []string{"*", "localhost, .github.com"} {
+		f := newFixture(t, `git ls-remote https://github.com/acme/app.git`)
+		f.opts.Environ = append(f.opts.Environ, "NO_PROXY="+v, "no_proxy="+v,
+			"GIT_CONFIG_PARAMETERS='http.https://github.com.proxy='")
+		if code := f.run(t); code != 0 {
+			t.Errorf("NO_PROXY=%s: exit %d\n%s", v, code, f.stderr.String())
+		}
+	}
+	got := proxyEverythingToGitHub([]string{"NO_PROXY=localhost,github.com,corp.example", "A=b"})
+	if strings.Join(got, " ") != "NO_PROXY=localhost,corp.example A=b" {
+		t.Errorf("got %q", got)
+	}
+	got = proxyEverythingToGitHub([]string{"https_proxy=http://p", "NO_PROXY=*", "A=b"})
+	if strings.Join(got, " ") != "A=b" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCommandDoesNotStartIfGitWouldSkipTheBroker(t *testing.T) {
+	f := newFixture(t, "echo started")
+	f.userGit(t, "[http \"https://github.com/acme\"]\n\tproxy = http://127.0.0.1:1\n")
+	if _, err := Run(t.Context(), f.opts); err == nil || f.stdout.Len() != 0 {
+		t.Fatalf("err %v, stdout %q", err, f.stdout.String())
+	}
+	if f.fake.revoked != 1 {
+		t.Errorf("token revoked %d times, want 1", f.fake.revoked)
+	}
+}
+
+func TestCancelledBeforeStart(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f := newFixture(t, "echo started")
+	if _, err := runCommand(ctx, f.opts, f.opts.Environ); err == nil || f.stdout.Len() != 0 {
+		t.Fatalf("err %v, stdout %q", err, f.stdout.String())
+	}
+}
+
+func TestIssuedKeepsEveryLiveToken(t *testing.T) {
+	var i issued
+	i.add(github.Token{Value: "expired", ExpiresAt: time.Now().Add(-time.Minute)})
+	i.add(github.Token{Value: "old", ExpiresAt: time.Now().Add(time.Minute)})
+	i.add(github.Token{Value: "new", ExpiresAt: time.Now().Add(time.Hour)})
+	if len(i.tokens) != 2 || i.tokens[0].Value != "old" {
+		t.Fatalf("%d tokens kept, want old and new", len(i.tokens))
 	}
 }

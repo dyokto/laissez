@@ -4,7 +4,7 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 
 ## Unreleased
 
-- `laissez exec --repo owner/name -- <command>` runs a command whose `git` and `gh` can use only the named repositories. It needs a GitHub App but no server, configuration file or SPIFFE identity. See [docs/exec.md](docs/exec.md).
+- `laissez exec --repo owner/name -- <command>` runs a command whose `git` and `gh` can write to, and read private data from, only the named repositories. It needs a GitHub App but no server, configuration file or SPIFFE identity. See [docs/exec.md](docs/exec.md).
 - `metadata = "read"` in the token response is accepted even if the policy does not ask for it. GitHub adds it to every installation token, and laissez refused such a token as broader than requested.
 
 ## v0.3.1 (2026-12-23)

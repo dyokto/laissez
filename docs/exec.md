@@ -1,6 +1,6 @@
 # laissez exec
 
-Runs one command, such as a coding agent, whose `git` and `gh` can use only the repositories you name.
+Runs one command, such as a coding agent, whose `git` and `gh` can write to, and read private data from, only the repositories you name.
 
 ```sh
 export LAISSEZ_GITHUB_APP_ID=123456
@@ -21,9 +21,9 @@ The exit code is the command's own. It is 127 if the command did not start, for 
 
 ## What the command gets
 
-laissez mints an installation token for those repositories and permissions, keeps it to itself, and revokes it when the command ends.
+laissez mints an installation token for those repositories and permissions, keeps it to itself, and revokes it when the command ends. The `--repo` and `--allow` limits are enforced by GitHub, through what that token can do. laissez logs every request but does not compare its path with `--repo`.
 
-- `git` reaches `github.com` through a proxy on loopback. `git@github.com:` and `ssh://git@github.com/` remotes are rewritten to HTTPS, and saved git credentials for `github.com` are not used.
+- `git` reaches `github.com` through a proxy on loopback. `git@github.com:` and `ssh://git@github.com/` remotes are rewritten to HTTPS. Any other remote that `ssh` would connect to `github.com`, such as a host alias, is refused, because it would use your own key. Saved git credentials for `github.com` are not used. The command does not start if git is older than 2.31 or an `http.<url>.proxy` setting for the repository would win over laissez.
 - `gh` reaches `api.github.com` through a Unix socket, using its `http_unix_socket` setting in a temporary configuration directory.
 - Both need a random token that is worthless outside this run.
 - `GH_TOKEN`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK` and the App settings are removed from the environment.
@@ -34,6 +34,7 @@ All other traffic, such as the agent's own API calls, goes out as usual.
 
 - **It is not a sandbox.** The command runs as you. It can still read the files you can read, including the App's private key, `~/.ssh`, and a `gh` login in `~/.config/gh` or the keychain. This stops an agent from using your GitHub access by default, not one that goes looking for it. Run the command in a container or as another user if you need that.
 - Commits and pull requests are made as the App, not as you.
-- `gh release upload` does not work, because `uploads.github.com` is not brokered.
+- `gh release upload`, `gh release download`, `gh run download` and Git LFS do not work, because they need hosts or paths that are not brokered.
+- A `remote.<name>.proxy` setting in a repository still sends that remote's git traffic around laissez, unlogged and without its token.
 - GitHub Enterprise Server is not supported.
 - An installation token can read any public repository, whatever `--repo` says.

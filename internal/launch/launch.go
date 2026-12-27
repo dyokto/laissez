@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -78,18 +79,20 @@ func Run(ctx context.Context, opts Options) (int, error) {
 	}
 	client := github.NewClient(opts.AppID, key, "https://"+apiHost, opts.Upstream.Client(),
 		time.Now)
+	var used issued
+	client.OnMint(used.add)
 	setup, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 	scope, err := resolveScope(setup, client, opts.Scope)
 	if err != nil {
 		return 0, err
 	}
+	defer used.revoke(ctx, client, opts.Log)
 	// Mint now, so that a missing permission stops here and not in the
 	// middle of the command.
 	if _, err := client.Token(setup, scope); err != nil {
 		return 0, fmt.Errorf("%w (does the App have %s?)", err, opts.Scope.PermissionList())
 	}
-	defer revoke(ctx, client, scope, opts.Log)
 
 	dir, err := os.MkdirTemp("", "laissez-")
 	if err != nil {
@@ -106,21 +109,40 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		return 0, err
 	}
 	defer b.close()
-	return runCommand(ctx, opts, childEnviron(opts.Environ, b.child))
+	environ := childEnviron(opts.Environ, b.child)
+	if err := checkGit(setup, environ, b.child); err != nil {
+		return 0, err
+	}
+	return runCommand(ctx, opts, environ)
 }
 
-// revoke makes the token useless as soon as the command is over. Failing to
-// is not fatal: the token expires within the hour.
-func revoke(ctx context.Context, client *github.Client, scope *policy.GitHubScope,
-	log *slog.Logger) {
+// issued holds the tokens minted during one run.
+type issued struct {
+	mu     sync.Mutex
+	tokens []github.Token
+}
+
+func (i *issued) add(t github.Token) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	now := time.Now()
+	i.tokens = slices.DeleteFunc(i.tokens, func(old github.Token) bool {
+		return !old.ExpiresAt.After(now)
+	})
+	i.tokens = append(i.tokens, t)
+}
+
+// revoke makes the tokens useless as soon as the command is over. Failing
+// to is not fatal: a token expires within the hour.
+func (i *issued) revoke(ctx context.Context, client *github.Client, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), setupTimeout)
 	defer cancel()
-	token, err := client.Token(ctx, scope)
-	if err == nil {
-		err = client.Revoke(ctx, token)
-	}
-	if err != nil {
-		log.Warn("token not revoked; it expires within an hour", "error", err)
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	for _, t := range i.tokens {
+		if err := client.Revoke(ctx, t); err != nil {
+			log.Warn("token not revoked; it expires within an hour", "error", err)
+		}
 	}
 }
 
@@ -138,6 +160,8 @@ func openAudit(path string) (*os.File, error) {
 
 // broker is the proxy and the API socket of one run.
 type broker struct {
+	// cancel ends open CONNECT tunnels, which http.Server.Close leaves.
+	cancel  context.CancelFunc
 	servers []*http.Server
 	wg      sync.WaitGroup
 	child   child
@@ -168,7 +192,13 @@ func startBroker(ctx context.Context, dir string, scope *policy.GitHubScope,
 	if _, err := rand.Read(raw); err != nil {
 		return nil, fmt.Errorf("run token: %w", err)
 	}
-	b := &broker{child: child{
+	self, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("own path: %w", err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	b := &broker{cancel: cancel, child: child{
+		sshCommand:   shellQuote(self) + " " + GitSSHArg,
 		runToken:     hex.EncodeToString(raw),
 		caFile:       filepath.Join(dir, "ca.pem"),
 		ghConfigDir:  filepath.Join(dir, "gh"),
@@ -194,8 +224,8 @@ func startBroker(ctx context.Context, dir string, scope *policy.GitHubScope,
 		return nil, fmt.Errorf("API socket: %w", err)
 	}
 	b.child.proxyAddr = tcp.Addr().String()
-	b.serve(tcp, p.RunConnectHandler(who, b.child.runToken), opts.Log)
-	b.serve(unix, p.RunAPIHandler(who, b.child.runToken), opts.Log)
+	b.serve(ctx, tcp, p.RunConnectHandler(who, b.child.runToken), opts.Log)
+	b.serve(ctx, unix, p.RunAPIHandler(who, b.child.runToken), opts.Log)
 	return b, nil
 }
 
@@ -216,11 +246,13 @@ func (b *broker) writeFiles(caPEM []byte, socket string) error {
 	return nil
 }
 
-func (b *broker) serve(ln net.Listener, h http.Handler, log *slog.Logger) {
+func (b *broker) serve(ctx context.Context, ln net.Listener, h http.Handler,
+	log *slog.Logger) {
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: readHeaderTimeout,
 		MaxHeaderBytes:    headerBytesMax,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	b.servers = append(b.servers, srv)
@@ -232,6 +264,7 @@ func (b *broker) serve(ln net.Listener, h http.Handler, log *slog.Logger) {
 }
 
 func (b *broker) close() {
+	b.cancel()
 	for _, srv := range b.servers {
 		_ = srv.Close()
 	}
@@ -239,12 +272,15 @@ func (b *broker) close() {
 }
 
 // runCommand runs the command in the foreground. The terminal sends Ctrl-C
-// to the command as well, so SIGINT is left to it; SIGTERM and SIGHUP reach
+// and Ctrl-\ to the command as well, so SIGINT and SIGQUIT are left to it; SIGTERM and SIGHUP reach
 // only this process and are passed on.
 func runCommand(ctx context.Context, opts Options, environ []string) (int, error) {
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(signals, os.Interrupt, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(signals)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	//nolint:gosec // running the operator's command is the point
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), opts.Command[0], opts.Command[1:]...)
 	cmd.Env = environ
@@ -257,7 +293,7 @@ func runCommand(ctx context.Context, opts Options, environ []string) (int, error
 	for {
 		select {
 		case s := <-signals:
-			if s != os.Interrupt {
+			if s != os.Interrupt && s != syscall.SIGQUIT {
 				_ = cmd.Process.Signal(s)
 			}
 		case err := <-done:
