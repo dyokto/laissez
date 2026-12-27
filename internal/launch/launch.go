@@ -81,6 +81,10 @@ func Run(ctx context.Context, opts Options) (int, error) {
 		time.Now)
 	var used issued
 	client.OnMint(used.add)
+	// The caller cancels ctx on SIGINT and SIGTERM. The other two would kill
+	// this process before the command starts, and leave the token behind.
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGQUIT)
+	defer stop()
 	setup, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 	scope, err := resolveScope(setup, client, opts.Scope)
@@ -196,7 +200,9 @@ func startBroker(ctx context.Context, dir string, scope *policy.GitHubScope,
 	if err != nil {
 		return nil, fmt.Errorf("own path: %w", err)
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	// Ctrl-C cancels ctx, but the command may carry on after it and still
+	// needs the broker.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	b := &broker{cancel: cancel, child: child{
 		sshCommand:   shellQuote(self) + " " + GitSSHArg,
 		runToken:     hex.EncodeToString(raw),

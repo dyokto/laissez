@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -55,6 +56,7 @@ type fakeGitHub struct {
 	revoked   int
 	apiTokens []string
 	gitDenied int
+	onLookup  func()
 }
 
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,6 +75,9 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.URL.Path == "/repos/acme/app/installation":
+		if f.onLookup != nil {
+			f.onLookup()
+		}
 		_, _ = w.Write([]byte(`{"id":42}`))
 	case r.URL.Path == "/app/installations/42/access_tokens":
 		var body bytes.Buffer
@@ -511,5 +516,44 @@ func TestNewScopeAlwaysReadsContents(t *testing.T) {
 		if err != nil || s.PermissionList() != want {
 			t.Errorf("--allow %s: %s, %v; want %s", allow, s.PermissionList(), err, want)
 		}
+	}
+}
+
+// main cancels its context on Ctrl-C. A command that carries on after it,
+// such as a shell, must still reach GitHub.
+func TestBrokerOutlivesCancellation(t *testing.T) {
+	f := newFixture(t, `
+		touch "$WORK/started"
+		while [ ! -e "$WORK/cancelled" ]; do sleep 0.05; done
+		git ls-remote https://github.com/acme/app.git && echo reached`)
+	work := filepath.Dir(f.opts.PrivateKeyFile)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(filepath.Join(work, "started")); err == nil {
+				cancel()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		_ = os.WriteFile(filepath.Join(work, "cancelled"), nil, 0o600)
+	}()
+	code, err := Run(ctx, f.opts)
+	if err != nil || code != 0 || f.stdout.String() != "reached\n" {
+		t.Fatalf("exit %d, err %v, stdout %q\n%s", code, err, f.stdout.String(), f.stderr.String())
+	}
+	if f.fake.revoked != 1 {
+		t.Errorf("token revoked %d times, want 1", f.fake.revoked)
+	}
+}
+
+func TestHangupDuringSetupStopsCleanly(t *testing.T) {
+	f := newFixture(t, "echo started")
+	f.fake.onLookup = func() {
+		_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
+		time.Sleep(200 * time.Millisecond)
+	}
+	if _, err := Run(t.Context(), f.opts); err == nil || f.stdout.Len() != 0 {
+		t.Fatalf("err %v, stdout %q", err, f.stdout.String())
 	}
 }
