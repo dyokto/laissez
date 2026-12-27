@@ -148,7 +148,7 @@ func (p *Proxy) authorizeIntercepted(r *http.Request, s session,
 	// The token is laissez's to revoke: other requests share it.
 	if s.route.Kind == policy.KindGitHubAPI &&
 		strings.EqualFold(path.Clean(r.URL.Path), "/installation/token") {
-		return "", http.StatusForbidden, "token revocation is not brokered"
+		return "", http.StatusForbidden, "the installation token endpoint is not brokered"
 	}
 	scope := s.route.GitHub
 	event.Scope = github.ScopeKey(scope)

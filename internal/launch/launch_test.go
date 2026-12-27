@@ -262,11 +262,17 @@ func TestBrokerRefusesOtherCallers(t *testing.T) {
 		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" -X DELETE \
 			-H "Authorization: token $GH_TOKEN" http://api.github.com/installation/token
 		status -w '%{http_code}\n' --cacert "$dir/ca.pem" -x "http://laissez:$GH_TOKEN@$addr" \
-			-X DELETE https://api.github.com/installation/token`)
+			-X DELETE https://api.github.com/installation/token
+		for path in //installation/token /x/../installation/token /Installation/Token/ \
+			/installation%2Ftoken; do
+			status -w '%{http_code}\n' --path-as-is --unix-socket "$dir/api.sock" -X DELETE \
+				-H "Authorization: token $GH_TOKEN" "http://api.github.com$path"
+		done`)
 	if code := f.run(t); code != 0 {
 		t.Fatalf("exit %d\n%s", code, f.stderr.String())
 	}
-	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n403\n403\n"; got != want {
+	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n"+
+		strings.Repeat("403\n", 6); got != want {
 		t.Fatalf("statuses %q, want %q", got, want)
 	}
 	if len(f.fake.apiTokens) != 0 || f.fake.gitDenied != 0 {
