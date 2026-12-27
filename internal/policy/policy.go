@@ -123,6 +123,9 @@ func compileAgent(a config.Agent) (*Agent, error) {
 	return agent, nil
 }
 
+// GitHubAPI is the destination the GitHub API credential is for.
+func (p *Policy) GitHubAPI() destination.Destination { return p.githubAPI }
+
 // Agent returns the policy for id, or nil if id has none.
 func (p *Policy) Agent(id spiffeid.ID) *Agent {
 	if id.IsZero() {

@@ -23,7 +23,8 @@ func TestVersion(t *testing.T) {
 }
 
 func TestUsageErrors(t *testing.T) {
-	for _, args := range [][]string{{}, {"nope"}, {"check"}, {"run"}, {"check", "--config"}} {
+	for _, args := range [][]string{{}, {"nope"}, {"check"}, {"run"}, {"check", "--config"},
+		{"exec"}, {"exec", "--repo", "a/b"}, {"exec", "--repo", "a/b", "--", "true"}} {
 		if code, _, _ := run(args...); code != 2 {
 			t.Errorf("%v: exit %d, want 2", args, code)
 		}

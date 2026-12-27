@@ -14,6 +14,7 @@
 | Bearer and Basic | [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750) §2.1, [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617) §2 |
 | GitHub App JWT | [Generating a JWT for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-json-web-token-jwt-for-a-github-app) |
 | Installation tokens | [Create an installation access token for an app](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app), [Authenticating as a GitHub App installation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation) |
+| Installation lookup, token revocation | [Get a repository installation for the authenticated app](https://docs.github.com/en/rest/apps/apps#get-a-repository-installation-for-the-authenticated-app), [Revoke an installation access token](https://docs.github.com/en/rest/apps/installations#revoke-an-installation-access-token) |
 | git smart HTTP | [git http-protocol](https://git-scm.com/docs/http-protocol) |
 | STS AssumeRole | [AWS STS API Reference: AssumeRole](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html) |
 | SigV4 | [Create a signed AWS API request](https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html) |

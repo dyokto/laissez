@@ -32,6 +32,7 @@ This is the threat model for laissez v0. It names what laissez is meant to stop,
 
 ## What laissez does not protect against
 
+- **A `laissez exec` command that looks for other credentials.** It runs as the same user as laissez, so it can read the App's private key, `~/.ssh` and a saved `gh` login. `exec` only keeps GitHub credentials out of its environment and out of `git` and `gh`. Its run token is visible to other processes of the same user until the command ends.
 - **Misuse within scope.** An agent with `contents: write` on a repository can push anything to it. An agent with `s3:GetObject` on a bucket can read every object the policy allows. laissez narrows what a credential can do; it does not judge whether a request within that is wise. Keep policies small and read the audit log.
 - **Data exfiltration through allowed destinations.** An agent can put data in a request body to any allowed host, including into a repository it may write to. laissez does not inspect bodies.
 - **Bypassing the proxy.** If the agent can open network connections without laissez, laissez sees none of them. Network isolation is the platform's job.

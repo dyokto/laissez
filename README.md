@@ -45,8 +45,17 @@ curl: (56) CONNECT tunnel failed, response 403
 
 To run it for real, start from [examples/laissez.toml](examples/laissez.toml), which documents every key, and use `laissez check` to validate the file.
 
+## Limit a coding agent to one repository
+
+```bash
+laissez exec --repo owner/app --allow contents=write -- claude
+```
+
+`git` and `gh` inside the command use a token for that repository only, which the command never sees and which is revoked when it ends. This needs a GitHub App and has not been run against the real GitHub yet. It is not a sandbox: [docs/exec.md](docs/exec.md) says what it does not stop.
+
 ## Documentation
 
+- [docs/exec.md](docs/exec.md): run one command with access to the repositories you name
 - [docs/quickstart.md](docs/quickstart.md): install, then refused and allowed requests through laissez against a fake GitHub
 - [docs/design.md](docs/design.md): identities, GitHub and AWS brokering, audit, and what laissez does not do
 - [SPEC-MAP.md](SPEC-MAP.md): the specifications it implements and where it departs from them
