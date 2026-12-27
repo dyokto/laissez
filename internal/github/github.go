@@ -223,6 +223,11 @@ func (c *Client) checkResponse(scope *policy.GitHubScope, r *tokenResponse) erro
 		return fmt.Errorf("%w: token already expired", ErrMint)
 	}
 	for name, granted := range r.Permissions {
+		// GitHub adds metadata=read, which every App must have, to tokens
+		// that did not ask for it. Any other level of it is refused below.
+		if name == "metadata" && granted == "read" {
+			continue
+		}
 		requested, ok := scope.Permissions[name]
 		if !ok {
 			return fmt.Errorf("%w: GitHub granted unrequested permission %q", ErrMint, name)
