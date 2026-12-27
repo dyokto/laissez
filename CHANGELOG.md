@@ -7,6 +7,9 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 - `laissez exec --repo owner/name -- <command>` runs a command whose `git` and `gh` can write to, and read private data from, only the named repositories. It needs a GitHub App but no server, configuration file or SPIFFE identity. See [docs/exec.md](docs/exec.md).
 - `/installation/token` on the GitHub API is now denied. Before this, an agent could revoke the token that its other requests, and other agents with the same scope, were using.
 - A token that GitHub grants more broadly than asked is now revoked as well as refused.
+
+## v0.3.2 (2026-12-28)
+
 - `metadata = "read"` in the token response is accepted even if the policy does not ask for it. GitHub adds it to every installation token, and laissez refused such a token as broader than requested.
 
 ## v0.3.1 (2026-12-23)
