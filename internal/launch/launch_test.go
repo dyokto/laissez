@@ -2,6 +2,7 @@ package launch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -54,6 +55,9 @@ type fakeGitHub struct {
 	mu        sync.Mutex
 	mintBody  string
 	mintCode  int
+	mints     int
+	lifetime  time.Duration
+	onMint    func(n int)
 	revoked   int
 	apiTokens []string
 	gitDenied int
@@ -91,9 +95,14 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(f.mintCode)
 			return
 		}
+		f.mints++
+		if f.onMint != nil {
+			f.onMint(f.mints)
+		}
+		expires := time.Now().Add(cmp.Or(f.lifetime, time.Hour))
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"token": minted, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
+			"token": minted, "expires_at": expires.UTC().Format(time.RFC3339),
 			"permissions": map[string]string{"contents": "read", "metadata": "read"},
 		})
 	case r.URL.Path == "/installation/token" && r.Method == http.MethodDelete:
@@ -744,6 +753,28 @@ func TestIssuedKeepsEveryLiveToken(t *testing.T) {
 	i.add(github.Token{Value: "new", ExpiresAt: time.Now().Add(time.Hour)})
 	if len(i.tokens) != 2 || i.tokens[0].Value != "old" {
 		t.Fatalf("%d tokens kept, want old and new", len(i.tokens))
+	}
+}
+
+// The command ends while the proxy is still renewing the token.
+func TestTokenMintedAtExitIsRevoked(t *testing.T) {
+	f := newFixture(t, `
+		git ls-remote https://github.com/acme/app.git >/dev/null 2>&1 &
+		while [ ! -e "$WORK/minting" ]; do sleep 0.05; done`)
+	// Inside the renewal margin, so every request mints.
+	f.fake.lifetime = time.Minute
+	work := filepath.Dir(f.opts.PrivateKeyFile)
+	f.fake.onMint = func(n int) {
+		if n == 2 {
+			_ = os.WriteFile(filepath.Join(work, "minting"), nil, 0o600)
+			time.Sleep(500 * time.Millisecond)
+		}
+	}
+	f.run(t)
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	if f.fake.mints != 2 || f.fake.revoked != f.fake.mints {
+		t.Fatalf("%d tokens minted, %d revoked", f.fake.mints, f.fake.revoked)
 	}
 }
 

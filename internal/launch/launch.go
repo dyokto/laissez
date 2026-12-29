@@ -144,6 +144,7 @@ func (i *issued) add(t github.Token) {
 // revoke makes the tokens useless as soon as the command is over. Failing
 // to is not fatal: a token expires within the hour.
 func (i *issued) revoke(ctx context.Context, client *github.Client, log *slog.Logger) {
+	client.Drain()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), setupTimeout)
 	defer cancel()
 	i.mu.Lock()

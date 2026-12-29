@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dyokto/laissez/internal/policy"
@@ -66,6 +67,10 @@ type Client struct {
 	now     func() time.Time
 	cache   *tokencache.Cache[Token]
 	onMint  func(Token)
+
+	mintMu  sync.Mutex
+	drained bool
+	mints   sync.WaitGroup
 }
 
 // NewClient returns a Client. httpClient must have a timeout.
@@ -84,6 +89,25 @@ func NewClient(appID string, key *rsa.PrivateKey, baseURL string, httpClient *ht
 // OnMint makes f see every token minted from now on. Call it before the
 // first Token.
 func (c *Client) OnMint(f func(Token)) { c.onMint = f }
+
+// Drain refuses new mints and waits for those in progress. After it, the
+// OnMint function has seen every token GitHub returned.
+func (c *Client) Drain() {
+	c.mintMu.Lock()
+	c.drained = true
+	c.mintMu.Unlock()
+	c.mints.Wait()
+}
+
+func (c *Client) startMint() error {
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
+	if c.drained {
+		return fmt.Errorf("%w: shutting down", ErrMint)
+	}
+	c.mints.Add(1)
+	return nil
+}
 
 // ParsePrivateKey reads a PEM RSA private key, PKCS #1 (what GitHub
 // generates) or PKCS #8.
@@ -136,6 +160,15 @@ func (c *Client) Token(ctx context.Context, scope *policy.GitHubScope) (Token, e
 		return Token{}, fmt.Errorf("%w: refusing an unscoped token", ErrMint)
 	}
 	return c.cache.Get(ctx, ScopeKey(scope), func(ctx context.Context) (Token, time.Time, error) {
+		if err := c.startMint(); err != nil {
+			return Token{}, time.Time{}, err
+		}
+		defer c.mints.Done()
+		if c.onMint != nil {
+			// A canceled request can still leave a token at GitHub that
+			// nobody here knows. The HTTP client's timeout still applies.
+			ctx = context.WithoutCancel(ctx)
+		}
 		t, err := c.mint(ctx, scope)
 		if err == nil && c.onMint != nil {
 			c.onMint(t)

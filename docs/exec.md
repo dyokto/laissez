@@ -21,7 +21,7 @@ Ctrl-C goes to the command. To stop laissez from a script, send SIGTERM, which i
 
 ## What the command gets
 
-laissez mints an installation token for those repositories and permissions, keeps it to itself, and revokes it when the command ends. In runs of about an hour or more the token is renewed; a renewal in progress at the moment the command ends can leave a token that nobody holds and that expires within the hour. The `--repo` and `--allow` limits are enforced by GitHub, through what that token can do. laissez logs every request but does not compare its path with `--repo`.
+laissez mints an installation token for those repositories and permissions, keeps it to itself, and revokes it when the command ends. In runs of about an hour or more the token is renewed, and the renewed token is revoked too, also if the command ends during the renewal. The `--repo` and `--allow` limits are enforced by GitHub, through what that token can do. laissez logs every request but does not compare its path with `--repo`.
 
 - `git` reaches `github.com` through a proxy on loopback. `git@github.com:`, `ssh://git@github.com/`, `http://github.com/` and `www.github.com` remotes are rewritten to `https://github.com/`. Remotes on other `github.com` hosts, such as `https://gist.github.com/`, are refused, and so are `http://` ones that the rewrite does not match, such as `http://user@github.com/` or `http://GitHub.com/`. Any other remote that `ssh` would connect to `github.com`, such as a host alias, is refused, because it would use your own key. This check is by host name, so a remote or `HostName` setting with one of GitHub's IP addresses is not caught. Saved git credentials for `github.com` and the hosts below it are not used. The command does not start if git is missing or older than 2.33, which does not pass laissez's settings on to submodules, if its version cannot be read, or if an `http.<url>.proxy` setting for the repository would win over laissez.
 - `gh` reaches `api.github.com` through a Unix socket, using its `http_unix_socket` setting in a temporary configuration directory.
@@ -34,7 +34,7 @@ All other traffic, such as the agent's own API calls, goes out as usual.
 
 - **It is not a sandbox.** The command runs as you. It can still read the files you can read, including the App's private key, `~/.ssh`, and a `gh` login in `~/.config/gh` or the keychain. This stops an agent from using your GitHub access by default, not one that goes looking for it. Run the command in a container or as another user if you need that.
 - The audit log is a file you own, so the command can change or delete it.
-- If laissez is killed with SIGKILL, the token is not revoked. It expires within the hour.
+- If laissez is killed with SIGKILL, or cannot reach GitHub when the command ends, the token is not revoked. It expires within the hour.
 - Commits and pull requests are made as the App, not as you.
 - `gh release upload`, `gh release download`, `gh run download` and Git LFS do not work, because they need hosts or paths that are not brokered.
 - Gists do not work with `git`, because `gist.github.com` is refused.
