@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -759,7 +760,54 @@ func TestBrokerOutlivesCancellation(t *testing.T) {
 	}
 }
 
+// Started by nohup, laissez has to ignore the hangup, during setup and while
+// the command runs. Only a new process can inherit the ignored signal.
+func TestNohupIsKept(t *testing.T) {
+	const inChild = "LAISSEZ_TEST_NOHUP"
+	if os.Getenv(inChild) != "" {
+		f := newFixture(t, `
+			touch "$WORK/started"
+			while [ ! -e "$WORK/hungup" ]; do sleep 0.05; done
+			echo survived`)
+		hangup := func() {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)
+			time.Sleep(200 * time.Millisecond)
+		}
+		f.fake.onLookup = hangup
+		work := filepath.Dir(f.opts.PrivateKeyFile)
+		go func() {
+			waitForFile(t.Context(), filepath.Join(work, "started"))
+			hangup()
+			_ = os.WriteFile(filepath.Join(work, "hungup"), nil, 0o600)
+		}()
+		if code := f.run(t); code != 0 || f.stdout.String() != "survived\n" {
+			t.Fatalf("exit %d, stdout %q", code, f.stdout.String())
+		}
+		return
+	}
+	//nolint:gosec // this test binary
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", `trap "" HUP; exec "$0" "$@"`,
+		os.Args[0], "-test.run=^TestNohupIsKept$")
+	cmd.Env = append(os.Environ(), inChild+"=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// waitForFile returns when path exists or ctx is done.
+func waitForFile(ctx context.Context, path string) {
+	for ctx.Err() == nil {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestHangupDuringSetupStopsCleanly(t *testing.T) {
+	if signal.Ignored(syscall.SIGHUP) {
+		t.Skip("the tests run with SIGHUP ignored")
+	}
 	f := newFixture(t, "echo started")
 	f.fake.onLookup = func() {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGHUP)

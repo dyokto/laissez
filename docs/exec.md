@@ -17,7 +17,7 @@ There is no server to run, no configuration file and no SPIFFE identity. You nee
 | `--app-id`, `--app-key` | The App, instead of the environment variables |
 | `--audit file` | JSON Lines log of every request. Default `~/.local/state/laissez/exec.jsonl` |
 
-Ctrl-C goes to the command. To stop laissez from a script, send SIGTERM, which it passes on; a SIGINT sent to laissez alone is not passed on. The exit code is the command's own. It is 127 if the command did not start, for example because the App is not installed on the repository.
+Ctrl-C goes to the command. To stop laissez from a script, send SIGTERM, which it passes on; a SIGINT sent to laissez alone is not passed on. A hangup (SIGHUP) is passed on too, unless laissez was started with it ignored, as `nohup` does. The exit code is the command's own. It is 127 if the command did not start, for example because the App is not installed on the repository.
 
 ## What the command gets
 

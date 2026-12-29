@@ -83,7 +83,7 @@ func Run(ctx context.Context, opts Options) (int, error) {
 	client.OnMint(used.add)
 	// The caller cancels ctx on SIGINT and SIGTERM. The other two would kill
 	// this process before the command starts, and leave the token behind.
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGQUIT)
+	ctx, stop := signal.NotifyContext(ctx, withHangup(syscall.SIGQUIT)...)
 	defer stop()
 	// Without this, a write to a closed stderr kills laissez before it revokes
 	// the token. signal.Ignore would be inherited by the command.
@@ -287,7 +287,7 @@ func (b *broker) close() {
 // only this process and are passed on.
 func runCommand(ctx context.Context, opts Options, environ []string) (int, error) {
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, os.Interrupt, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(signals, withHangup(os.Interrupt, syscall.SIGQUIT, syscall.SIGTERM)...)
 	defer signal.Stop(signals)
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -311,6 +311,15 @@ func runCommand(ctx context.Context, opts Options, environ []string) (int, error
 			return exitCode(cmd.ProcessState, err)
 		}
 	}
+}
+
+// withHangup adds SIGHUP to signals, unless it is ignored. nohup(1) starts
+// laissez that way, and Notify would undo it.
+func withHangup(signals ...os.Signal) []os.Signal {
+	if signal.Ignored(syscall.SIGHUP) {
+		return signals
+	}
+	return append(signals, syscall.SIGHUP)
 }
 
 // exitCode follows the shell: 128 plus the signal number if a signal ended
