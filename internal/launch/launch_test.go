@@ -629,6 +629,68 @@ func TestClosedStderrStillRevokes(t *testing.T) {
 	}
 }
 
+func TestGitVersion(t *testing.T) {
+	for out, want := range map[string]bool{
+		"git version 2.33.0\n":                    true,
+		"git version 2.50.1 (Apple Git-155)\n":    true,
+		"git version 2.47.0.windows.1\r\n":        true,
+		"git version 2.33.GIT\n":                  true,
+		"git version 2.34\n":                      true,
+		"git version 3.0.0\n":                     true,
+		"git version 2.32.7\n":                    false,
+		"git version 2.31.1 (Apple Git-130)\n":    false,
+		"git version 2.9.5\n":                     false,
+		"git version 1.99.0\n":                    false,
+		"":                                        false,
+		"git version \n":                          false,
+		"git version unknown\n":                   false,
+		"git version 2\n":                         false,
+		"git version 2.x33\n":                     false,
+		"git version 2.40x\n":                     false,
+		"git version -2.40.0\n":                   false,
+		"hub 2.40.0\n":                            false,
+		"hello\ngit version 2.40.0\n":             false,
+		"git version 2.99999999999999999999.0\n":  false,
+		"git version 99999999999999999999.40.0\n": false,
+	} {
+		if err := checkGitVersion([]byte(out)); (err == nil) != want {
+			t.Errorf("%q: %v, want accepted=%t", out, err, want)
+		}
+	}
+}
+
+// A git that would use laissez for the repository itself, but is too old to
+// pass the settings on to submodules, or does not say how old it is.
+func TestCommandDoesNotStartWithAnOldGit(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, answer := range map[string]string{
+		"old": "echo git version 2.32.0", "unreadable": "echo git version unknown",
+		"failing": "echo git version 2.50.0; exit 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, "echo started")
+			bin := t.TempDir()
+			script := "#!/bin/sh\ncase $1 in version|--version) " + answer + "; exit;; esac\nexec '" +
+				real + "' \"$@\"\n"
+			//nolint:gosec // a test program has to be executable
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+			_, err := Run(t.Context(), f.opts)
+			if err == nil || !strings.Contains(err.Error(), "git 2.33 or later is needed") {
+				t.Errorf("err %v", err)
+			}
+			if f.stdout.Len() != 0 || f.fake.revoked != 1 {
+				t.Errorf("stdout %q, token revoked %d times", f.stdout.String(), f.fake.revoked)
+			}
+		})
+	}
+}
+
 func TestCommandDoesNotStartIfGitCannotBeChecked(t *testing.T) {
 	f := newFixture(t, "echo started")
 	t.Setenv("PATH", t.TempDir())
