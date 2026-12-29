@@ -80,7 +80,10 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.onLookup()
 		}
 		_, _ = w.Write([]byte(`{"id":42}`))
-	case r.URL.Path == "/app/installations/42/access_tokens":
+	case r.URL.Path == "/repos/acme/elsewhere/installation":
+		_, _ = w.Write([]byte(`{"id":43}`))
+	case r.URL.Path == "/app/installations/42/access_tokens",
+		r.URL.Path == "/app/installations/43/access_tokens":
 		var body bytes.Buffer
 		_, _ = body.ReadFrom(r.Body)
 		f.mintBody = body.String()
@@ -316,6 +319,20 @@ func TestCommandDoesNotStartWithoutAToken(t *testing.T) {
 				t.Fatal("the command ran")
 			}
 		})
+	}
+}
+
+func TestRepositoriesInDifferentInstallationsAreRefused(t *testing.T) {
+	for _, repositories := range [][]string{{"app", "elsewhere"}, {"elsewhere", "app"}} {
+		f := newFixture(t, "echo started")
+		f.opts.Scope.Repositories = repositories
+		_, err := Run(t.Context(), f.opts)
+		if err == nil || !strings.Contains(err.Error(), "different installations") {
+			t.Errorf("%q: err %v", repositories, err)
+		}
+		if f.stdout.Len() != 0 || f.fake.mintBody != "" {
+			t.Errorf("%q: stdout %q, minted %s", repositories, f.stdout.String(), f.fake.mintBody)
+		}
 	}
 }
 
