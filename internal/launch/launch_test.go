@@ -785,6 +785,31 @@ func TestBrokerOutlivesCancellation(t *testing.T) {
 	}
 }
 
+func TestSignalsReachTheCommand(t *testing.T) {
+	for name, s := range map[string]syscall.Signal{
+		"TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if signal.Ignored(s) {
+				t.Skip("the tests run with the signal ignored")
+			}
+			f := newFixture(t, `
+				trap 'exit 7' `+name+`
+				touch "$WORK/started"
+				for i in $(seq 100); do sleep 0.05; done`)
+			started := filepath.Join(filepath.Dir(f.opts.PrivateKeyFile), "started")
+			go func() {
+				if waitForFile(t.Context(), started) {
+					_ = syscall.Kill(os.Getpid(), s)
+				}
+			}()
+			if code := f.run(t); code != 7 || f.fake.revoked != 1 {
+				t.Errorf("exit %d, token revoked %d times; want 7 and 1", code, f.fake.revoked)
+			}
+		})
+	}
+}
+
 // Started by nohup, laissez has to ignore the hangup, during setup and while
 // the command runs. Only a new process can inherit the ignored signal.
 func TestNohupIsKept(t *testing.T) {
@@ -819,14 +844,15 @@ func TestNohupIsKept(t *testing.T) {
 	}
 }
 
-// waitForFile returns when path exists or ctx is done.
-func waitForFile(ctx context.Context, path string) {
+// waitForFile reports whether path came to exist before ctx was done.
+func waitForFile(ctx context.Context, path string) bool {
 	for ctx.Err() == nil {
 		if _, err := os.Stat(path); err == nil {
-			return
+			return true
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	return false
 }
 
 func TestHangupDuringSetupStopsCleanly(t *testing.T) {
