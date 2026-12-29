@@ -47,3 +47,12 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]

@@ -136,6 +136,11 @@ func (p *Proxy) authorizeIntercepted(r *http.Request, s session,
 	if !brokeredMethod(r.Method) {
 		return "", http.StatusMethodNotAllowed, "method not brokered"
 	}
+	// A target such as "x:/path" parses with an empty or partial Path, so the
+	// checks below and the audit log would not see what is sent upstream.
+	if r.URL.Opaque != "" || !strings.HasPrefix(r.URL.Path, "/") {
+		return "", http.StatusBadRequest, "request target has no path"
+	}
 	if !hostMatches(r.Host, s.dest) {
 		// RFC 9110 §15.5.20: the request was sent to a server that is not
 		// the one this connection was opened for.

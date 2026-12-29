@@ -8,6 +8,10 @@ All notable changes are listed here. Before 1.0, breaking changes bump the minor
 - `/installation/token` on the GitHub API is now denied. Before this, an agent could revoke the token that its other requests, and other agents with the same scope, were using.
 - A token that GitHub grants more broadly than asked is now revoked as well as refused.
 
+## v0.3.3 (2026-12-30)
+
+- A request to an intercepted host whose target has no path, such as `x:https://api.github.com/user`, now gets 400. Before this, laissez forwarded it with the agent's token and left the path out of the audit log. The token's own limits still applied.
+
 ## v0.3.2 (2026-12-28)
 
 - `metadata = "read"` in the token response is accepted even if the policy does not ask for it. GitHub adds it to every installation token, and laissez refused such a token as broader than requested.
