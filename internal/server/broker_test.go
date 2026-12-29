@@ -226,7 +226,7 @@ func TestInterceptClosesWhenIdentityExpires(t *testing.T) {
 func TestInterceptRefusesTargetWithoutPath(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	for _, target := range []string{
-		"x:https://api.github.com/user", "x:user", "https:user",
+		"x:https://api.github.com/user", "x:user", "https:user", "https://api.github.com",
 	} {
 		conn, err := tls.Dial("tcp", h.running.ProxyAddr, &tls.Config{RootCAs: h.agentCAs,
 			Certificates: []tls.Certificate{*h.svid(coder)}, MinVersion: tls.VersionTLS12})
