@@ -85,6 +85,11 @@ func Run(ctx context.Context, opts Options) (int, error) {
 	// this process before the command starts, and leave the token behind.
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP, syscall.SIGQUIT)
 	defer stop()
+	// Without this, a write to a closed stderr kills laissez before it revokes
+	// the token. signal.Ignore would be inherited by the command.
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGPIPE)
+	defer signal.Stop(broken)
 	setup, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 	scope, err := resolveScope(setup, client, opts.Scope)

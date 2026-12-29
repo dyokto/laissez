@@ -23,19 +23,22 @@ Ctrl-C goes to the command. To stop laissez from a script, send SIGTERM, which i
 
 laissez mints an installation token for those repositories and permissions, keeps it to itself, and revokes it when the command ends. In runs of about an hour or more the token is renewed; a renewal in progress at the moment the command ends can leave a token that nobody holds and that expires within the hour. The `--repo` and `--allow` limits are enforced by GitHub, through what that token can do. laissez logs every request but does not compare its path with `--repo`.
 
-- `git` reaches `github.com` through a proxy on loopback. `git@github.com:` and `ssh://git@github.com/` remotes are rewritten to HTTPS. Any other remote that `ssh` would connect to `github.com`, such as a host alias, is refused, because it would use your own key. This check is by host name, so a remote or `HostName` setting with one of GitHub's IP addresses is not caught. Saved git credentials for `github.com` are not used. The command does not start if git is missing or older than 2.31, or if an `http.<url>.proxy` setting for the repository would win over laissez.
+- `git` reaches `github.com` through a proxy on loopback. `git@github.com:`, `ssh://git@github.com/`, `http://github.com/` and `www.github.com` remotes are rewritten to `https://github.com/`. Any other remote that `ssh` would connect to `github.com`, such as a host alias, is refused, because it would use your own key. This check is by host name, so a remote or `HostName` setting with one of GitHub's IP addresses is not caught. Saved git credentials for `github.com` are not used. The command does not start if git is missing or older than 2.31, or if an `http.<url>.proxy` setting for the repository would win over laissez.
 - `gh` reaches `api.github.com` through a Unix socket, using its `http_unix_socket` setting in a temporary configuration directory.
 - Both need a random token that is worthless outside this run.
-- `GH_TOKEN`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK` and the App settings are removed from the environment.
+- `GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN`, `GITHUB_PERSONAL_ACCESS_TOKEN`, `HOMEBREW_GITHUB_API_TOKEN`, `SSH_AUTH_SOCK` and the App settings are removed from the environment. A GitHub token in a variable with another name is not.
 
 All other traffic, such as the agent's own API calls, goes out as usual.
 
 ## What it does not do
 
 - **It is not a sandbox.** The command runs as you. It can still read the files you can read, including the App's private key, `~/.ssh`, and a `gh` login in `~/.config/gh` or the keychain. This stops an agent from using your GitHub access by default, not one that goes looking for it. Run the command in a container or as another user if you need that.
+- The audit log is a file you own, so the command can change or delete it.
+- If laissez is killed with SIGKILL, the token is not revoked. It expires within the hour.
 - Commits and pull requests are made as the App, not as you.
 - `gh release upload`, `gh release download`, `gh run download` and Git LFS do not work, because they need hosts or paths that are not brokered.
 - A `remote.<name>.proxy` setting in a repository still sends that remote's git traffic around laissez, unlogged and without its token.
 - The check before the start covers the named repositories only. A git setting for another repository, such as `http.https://github.com/other/.proxy`, can send that repository's traffic around laissez with your own credentials.
 - GitHub Enterprise Server is not supported.
 - An installation token can read any public repository, whatever `--repo` says.
+- `--repo` limits repository permissions only. An organization permission in `--allow`, such as `members=read`, covers the whole organization.

@@ -32,6 +32,10 @@ var removed = []string{
 	"GH_HOST", "GH_CONFIG_DIR", "GH_REPO", "SSH_AUTH_SOCK",
 	"GIT_ASKPASS", "SSH_ASKPASS", "GIT_TERMINAL_PROMPT", "GIT_CONFIG_COUNT",
 	"GIT_CONFIG_PARAMETERS", "GIT_SSH_COMMAND", "GIT_SSH_VARIANT",
+	// Read by Copilot CLI, the GitHub MCP server and Homebrew.
+	"COPILOT_GITHUB_TOKEN", "GITHUB_PERSONAL_ACCESS_TOKEN", "HOMEBREW_GITHUB_API_TOKEN",
+	// It overrides http.sslCAInfo, so git would not trust the broker.
+	"GIT_SSL_CAINFO",
 }
 
 // childEnviron is environ without GitHub credentials and with git and gh
@@ -92,6 +96,11 @@ func (c child) gitConfig() [][2]string {
 		{"credential.http://" + c.proxyAddr + ".helper", ""},
 		{"url." + site + "/.insteadOf", "git@" + gitHost + ":"},
 		{"url." + site + "/.insteadOf", "ssh://git@" + gitHost + "/"},
+		// These only redirect to site, but git would fetch the redirect
+		// without the broker and could log in from ~/.netrc.
+		{"url." + site + "/.insteadOf", "http://" + gitHost + "/"},
+		{"url." + site + "/.insteadOf", "https://www." + gitHost + "/"},
+		{"url." + site + "/.insteadOf", "http://www." + gitHost + "/"},
 	}
 	// The longest match wins, so naming the repository beats a user's rule
 	// that sends all of github.com to SSH.
@@ -99,6 +108,8 @@ func (c child) gitConfig() [][2]string {
 		base := site + "/" + repo
 		for _, from := range []string{
 			base, "git@" + gitHost + ":" + repo, "ssh://git@" + gitHost + "/" + repo,
+			"http://" + gitHost + "/" + repo, "https://www." + gitHost + "/" + repo,
+			"http://www." + gitHost + "/" + repo,
 		} {
 			out = append(out, [2]string{"url." + base + ".insteadOf", from},
 				[2]string{"url." + base + ".pushInsteadOf", from})

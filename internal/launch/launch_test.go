@@ -165,7 +165,8 @@ func newFixture(t *testing.T, script string) *fixture {
 		Environ: []string{
 			"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir, "WORK=" + dir,
 			"GH_TOKEN=ghp_the_users_own", "GITHUB_TOKEN=ghp_the_users_own",
-			"SSH_AUTH_SOCK=/agent", "LAISSEZ_GITHUB_APP_KEY_FILE=" + keyFile,
+			"COPILOT_GITHUB_TOKEN=ghp_the_users_own", "SSH_AUTH_SOCK=/agent",
+			"LAISSEZ_GITHUB_APP_KEY_FILE=" + keyFile,
 			"GIT_CONFIG_COUNT=2",
 			"GIT_CONFIG_KEY_0=user.name", "GIT_CONFIG_VALUE_0=t",
 			"GIT_CONFIG_KEY_1=user.email", "GIT_CONFIG_VALUE_1=t@example.com",
@@ -273,15 +274,18 @@ func TestBrokerRefusesOtherCallers(t *testing.T) {
 			/installation%2Ftoken; do
 			status -w '%{http_code}\n' --path-as-is --unix-socket "$dir/api.sock" -X DELETE \
 				-H "Authorization: token $GH_TOKEN" "http://api.github.com$path"
-		done`)
+		done
+		status -w '%{http_code}\n' --unix-socket "$dir/api.sock" -X DELETE \
+			--request-target 'x:https://api.github.com/installation/token' \
+			-H "Authorization: token $GH_TOKEN" http://api.github.com/`)
 	if code := f.run(t); code != 0 {
 		t.Fatalf("exit %d\n%s", code, f.stderr.String())
 	}
 	if got, want := f.stdout.String(), "407\n407\n403\n401\n401\n421\n"+
-		strings.Repeat("403\n", 6); got != want {
+		strings.Repeat("403\n", 6)+"400\n"; got != want {
 		t.Fatalf("statuses %q, want %q", got, want)
 	}
-	if len(f.fake.apiTokens) != 0 || f.fake.gitDenied != 0 {
+	if len(f.fake.apiTokens) != 0 || f.fake.gitDenied != 0 || f.fake.revoked != 1 {
 		t.Fatal("a refused request reached GitHub")
 	}
 }
@@ -469,13 +473,77 @@ func TestNoProxyDoesNotSkipTheBroker(t *testing.T) {
 }
 
 func TestCommandDoesNotStartIfGitWouldSkipTheBroker(t *testing.T) {
-	f := newFixture(t, "echo started")
-	f.userGit(t, "[http \"https://github.com/acme\"]\n\tproxy = http://127.0.0.1:1\n")
-	if _, err := Run(t.Context(), f.opts); err == nil || f.stdout.Len() != 0 {
-		t.Fatalf("err %v, stdout %q", err, f.stdout.String())
+	for _, path := range []string{"acme", "acme/app", "acme/app.git"} {
+		f := newFixture(t, "echo started")
+		f.userGit(t, "[http \"https://github.com/"+path+"\"]\n\tproxy = http://127.0.0.1:1\n")
+		if _, err := Run(t.Context(), f.opts); err == nil || f.stdout.Len() != 0 {
+			t.Errorf("%s: err %v, stdout %q", path, err, f.stdout.String())
+		}
+		if f.fake.revoked != 1 {
+			t.Errorf("%s: token revoked %d times, want 1", path, f.fake.revoked)
+		}
 	}
-	if f.fake.revoked != 1 {
-		t.Errorf("token revoked %d times, want 1", f.fake.revoked)
+}
+
+// github.com redirects these to https, which git would follow without laissez.
+func TestRedirectingRemotesUseTheBroker(t *testing.T) {
+	sites := "http://github.com https://www.github.com http://www.github.com"
+	f := newFixture(t, `
+		for site in `+sites+`; do
+			git ls-remote --get-url $site/other/repo
+			git ls-remote $site/acme/app.git
+		done`)
+	if code := f.run(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, f.stderr.String())
+	}
+	want := strings.Repeat("https://github.com/other/repo\n", 3)
+	if got := f.stdout.String(); got != want {
+		t.Errorf("git would use %q, want %q", got, want)
+	}
+	// Naming the repository beats a user's rule for the whole site.
+	f = newFixture(t, `git ls-remote http://github.com/acme/app.git`)
+	f.userGit(t, "[url \"git@github.com:\"]\n\tinsteadOf = http://github.com/\n")
+	if code := f.run(t); code != 0 {
+		t.Errorf("exit %d\n%s", code, f.stderr.String())
+	}
+}
+
+func TestUserCAFileDoesNotBreakGit(t *testing.T) {
+	f := newFixture(t, `git ls-remote https://github.com/acme/app.git`)
+	f.opts.Environ = append(f.opts.Environ, "GIT_SSL_CAINFO="+os.DevNull)
+	if code := f.run(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, f.stderr.String())
+	}
+}
+
+// The Go runtime kills a process that writes to a closed stderr, so this
+// needs a process of its own.
+func TestClosedStderrStillRevokes(t *testing.T) {
+	const inChild = "LAISSEZ_TEST_CLOSED_STDERR"
+	if os.Getenv(inChild) != "" {
+		f := newFixture(t, "true")
+		f.fake.onLookup = func() {
+			_, _ = os.Stderr.WriteString("x")
+			time.Sleep(200 * time.Millisecond)
+		}
+		if code := f.run(t); code != 0 || f.fake.revoked != 1 {
+			t.Fatalf("exit %d, token revoked %d times", code, f.fake.revoked)
+		}
+		return
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Close()
+	defer w.Close()
+	//nolint:gosec // this test binary
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestClosedStderrStillRevokes$")
+	cmd.Env = append(os.Environ(), inChild+"=1")
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, w
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
 	}
 }
 
