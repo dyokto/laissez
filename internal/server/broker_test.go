@@ -220,6 +220,54 @@ func TestInterceptClosesWhenIdentityExpires(t *testing.T) {
 	}
 }
 
+// "x:/path" is a valid request target to net/http, but its path is not in
+// URL.Path, so it must not be forwarded: the path rules and the audit log
+// would not see it.
+func TestInterceptRefusesTargetWithoutPath(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	for _, target := range []string{
+		"x:https://api.github.com/user", "x:user", "https:user",
+	} {
+		conn, err := tls.Dial("tcp", h.running.ProxyAddr, &tls.Config{RootCAs: h.agentCAs,
+			Certificates: []tls.Certificate{*h.svid(coder)}, MinVersion: tls.VersionTLS12})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+		connect := "CONNECT api.github.com:443 HTTP/1.1\r\nHost: api.github.com:443\r\n\r\n"
+		if _, err := conn.Write([]byte(connect)); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		inner := tls.Client(conn, &tls.Config{ServerName: "api.github.com",
+			RootCAs: h.agentCAs, MinVersion: tls.VersionTLS12})
+		request := "OPTIONS " + target + " HTTP/1.1\r\nHost: api.github.com\r\n\r\n"
+		if _, err := inner.Write([]byte(request)); err != nil {
+			t.Fatal(err)
+		}
+		resp, err = http.ReadResponse(bufio.NewReader(inner), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", target, resp.StatusCode)
+		}
+	}
+	h.upstream.mu.Lock()
+	defer h.upstream.mu.Unlock()
+	for _, seen := range h.upstream.requestSeen {
+		if strings.HasPrefix(seen, "api.github.com") {
+			t.Errorf("reached GitHub: %s", seen)
+		}
+	}
+}
+
 func TestConnectDenials(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	other := h.signer.SVID(t, "spiffe://other.org/agent/coder", "laissez", time.Minute)
