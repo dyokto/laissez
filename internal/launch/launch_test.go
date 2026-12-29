@@ -466,6 +466,11 @@ func TestNoProxyDoesNotSkipTheBroker(t *testing.T) {
 	if strings.Join(got, " ") != "NO_PROXY=localhost,corp.example A=b" {
 		t.Errorf("got %q", got)
 	}
+	got = proxyEverythingToGitHub([]string{
+		"NO_PROXY=gist.github.com,*.Gist.github.com:443,notgithub.com"})
+	if strings.Join(got, " ") != "NO_PROXY=notgithub.com" {
+		t.Errorf("got %q", got)
+	}
 	got = proxyEverythingToGitHub([]string{"https_proxy=http://p", "NO_PROXY=*", "A=b"})
 	if strings.Join(got, " ") != "A=b" {
 		t.Errorf("got %q", got)
@@ -505,6 +510,83 @@ func TestRedirectingRemotesUseTheBroker(t *testing.T) {
 	f.userGit(t, "[url \"git@github.com:\"]\n\tinsteadOf = http://github.com/\n")
 	if code := f.run(t); code != 0 {
 		t.Errorf("exit %d\n%s", code, f.stderr.String())
+	}
+}
+
+// These reach GitHub too, but no insteadOf rule matches them. The broker has
+// to refuse them, and the user's own credential must not be asked for.
+func TestOtherGitHubHostsAreRefused(t *testing.T) {
+	f := newFixture(t, `
+		for url in https://gist.github.com/abc.git https://user@gist.github.com/abc.git \
+			https://user@www.github.com/acme/app.git http://gist.github.com/abc.git \
+			http://user@github.com/acme/app.git http://GitHub.com/acme/app.git; do
+			git ls-remote "$url" 2>&1 | grep -oE '(response|error:) 40[0-9]' || echo "$url not refused"
+		done`)
+	f.opts.Environ = append(f.opts.Environ, "LC_ALL=C", "NO_PROXY=gist.github.com,www.github.com")
+	asked := filepath.Join(filepath.Dir(f.opts.PrivateKeyFile), "asked")
+	// curloptResolve keeps a request that skips the broker on this machine.
+	f.userGit(t, "[credential]\n\thelper = \"!f() { echo x >> '"+asked+
+		"'; echo username=me; echo password=own; }; f\"\n[http]\n"+
+		"\tcurloptResolve = gist.github.com:443:127.0.0.1\n"+
+		"\tcurloptResolve = gist.github.com:80:127.0.0.1\n"+
+		"\tcurloptResolve = www.github.com:443:127.0.0.1\n"+
+		"\tcurloptResolve = github.com:80:127.0.0.1\n")
+	if code := f.run(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, f.stderr.String())
+	}
+	want := strings.Repeat("response 403\n", 3) + strings.Repeat("error: 405\n", 3)
+	if got := f.stdout.String(); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if _, err := os.Stat(asked); !os.IsNotExist(err) {
+		t.Error("git asked for the user's credential")
+	}
+	log := f.auditLog(t)
+	if strings.Count(log, "destination not in policy") != 3 ||
+		strings.Count(log, "only CONNECT is supported") != 3 || strings.Count(log, "\n") != 6 {
+		t.Errorf("audit log:\n%s", log)
+	}
+}
+
+// What git itself makes of the settings, over a user's global ones.
+func TestGitConfigCoversEveryGitHubHost(t *testing.T) {
+	home := t.TempDir()
+	user := "[http]\n\tproxy = http://corp\n\tproxyAuthMethod = ntlm\n\tsslCAInfo = /corp\n" +
+		"\tsslVerify = false\n[credential]\n\thelper = " +
+		"\"!f() { echo username=me; echo password=own; }; f\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(user), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := child{runToken: "run", proxyAddr: "127.0.0.1:1", caFile: "/ca.pem"}
+	environ := childEnviron([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home,
+		"GIT_CONFIG_NOSYSTEM=1"}, c)
+	ask := func(stdin string, args ...string) string {
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Env, cmd.Dir, cmd.Stdin = environ, home, strings.NewReader(stdin)
+		out, _ := cmd.Output()
+		return strings.TrimSpace(string(out))
+	}
+	for _, host := range []string{"github.com", "gist.github.com", "www.github.com"} {
+		for _, scheme := range []string{"https", "http"} {
+			want := map[string]string{"proxy": c.proxyURL(), "proxyAuthMethod": "basic"}
+			if scheme == "https" {
+				want["sslCAInfo"], want["sslVerify"] = c.caFile, "true"
+			}
+			for key, value := range want {
+				got := ask("", "config", "--get-urlmatch", "http."+key, scheme+"://"+host+"/a/b")
+				if got != value {
+					t.Errorf("%s://%s: %s = %q, want %q", scheme, host, key, got, value)
+				}
+			}
+			got := ask("protocol="+scheme+"\nhost="+host+"\n\n", "credential", "fill")
+			if strings.Contains(got, "own") {
+				t.Errorf("%s://%s: git would send the user's credential", scheme, host)
+			}
+		}
+	}
+	if got := ask("", "config", "--get-urlmatch", "http.proxy", "https://notgithub.com/"); got !=
+		"http://corp" {
+		t.Errorf("another host goes to %q", got)
 	}
 }
 

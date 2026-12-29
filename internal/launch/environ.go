@@ -86,12 +86,23 @@ func childEnviron(environ []string, c child) []string {
 
 func (c child) gitConfig() [][2]string {
 	const site = "https://" + gitHost
-	out := [][2]string{
-		{"http." + site + ".proxy", c.proxyURL()},
-		{"http." + site + ".proxyAuthMethod", "basic"},
-		{"http." + site + ".sslCAInfo", c.caFile},
-		{"http." + site + ".sslVerify", "true"},
-		{"credential." + site + ".helper", ""},
+	var out [][2]string
+	// The broker refuses plain HTTP and every host but gitHost. They are sent
+	// there because git would otherwise use the user's own credential for
+	// gist.github.com, or for a remote that no insteadOf below matches, such
+	// as http://user@github.com/. "*" stands for one label (git-config(1),
+	// "http.<url>.*").
+	for _, url := range []string{
+		site, "https://*." + gitHost, "http://" + gitHost, "http://*." + gitHost,
+	} {
+		out = append(out,
+			[2]string{"http." + url + ".proxy", c.proxyURL()},
+			[2]string{"http." + url + ".proxyAuthMethod", "basic"},
+			[2]string{"http." + url + ".sslCAInfo", c.caFile},
+			[2]string{"http." + url + ".sslVerify", "true"},
+			[2]string{"credential." + url + ".helper", ""})
+	}
+	out = append(out, [][2]string{
 		// git offers the proxy password to the credential helpers too.
 		{"credential.http://" + c.proxyAddr + ".helper", ""},
 		{"url." + site + "/.insteadOf", "git@" + gitHost + ":"},
@@ -101,7 +112,7 @@ func (c child) gitConfig() [][2]string {
 		{"url." + site + "/.insteadOf", "http://" + gitHost + "/"},
 		{"url." + site + "/.insteadOf", "https://www." + gitHost + "/"},
 		{"url." + site + "/.insteadOf", "http://www." + gitHost + "/"},
-	}
+	}...)
 	// The longest match wins, so naming the repository beats a user's rule
 	// that sends all of github.com to SSH.
 	for _, repo := range c.repositories {
@@ -118,8 +129,8 @@ func (c child) gitConfig() [][2]string {
 	return out
 }
 
-// proxyEverythingToGitHub drops NO_PROXY entries that cover github.com; git
-// would obey them over its own proxy setting. "*" means that no proxy is
+// proxyEverythingToGitHub drops NO_PROXY entries that cover github.com or a
+// host below it; git would obey them over its own proxy setting. "*" means that no proxy is
 // used at all, so the proxy variables go with it.
 func proxyEverythingToGitHub(environ []string) []string {
 	out := make([]string, 0, len(environ))
@@ -139,7 +150,8 @@ func proxyEverythingToGitHub(environ []string) []string {
 			switch {
 			case entry == "*":
 				noProxies = true
-			case strings.HasSuffix("."+gitHost, "."+domain):
+			case strings.HasSuffix("."+gitHost, "."+domain),
+				strings.HasSuffix(domain, "."+gitHost):
 			default:
 				kept = append(kept, entry)
 			}
