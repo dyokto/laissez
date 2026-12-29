@@ -363,7 +363,8 @@ func TestNewScopeRejects(t *testing.T) {
 }
 
 // userGit gives the fixture a ~/.gitconfig and an ssh that records its
-// arguments and knows the alias github-work.
+// arguments, knows the alias github-work, and otherwise connects to the host
+// it is given.
 func (f *fixture) userGit(t *testing.T, gitconfig string) (sshLog string) {
 	t.Helper()
 	home := filepath.Dir(f.opts.PrivateKeyFile)
@@ -371,10 +372,13 @@ func (f *fixture) userGit(t *testing.T, gitconfig string) (sshLog string) {
 	sshLog = filepath.Join(home, "ssh.log")
 	script := `#!/bin/sh
 if [ "$1" = -G ]; then
-	case "$*" in
-	*github-work*|*github.com*) echo "hostname GitHub.com" ;;
-	*) echo "hostname gitlab.com" ;;
-	esac
+	for arg; do
+		case "$arg" in
+		*github-work) echo "hostname GitHub.com" ;;
+		-*) ;;
+		*.com) echo "hostname ${arg#*@}" ;;
+		esac
+	done
 	exit
 fi
 echo "$*" >> "` + sshLog + `"
@@ -424,17 +428,21 @@ func TestSSHToGitHubIsRefused(t *testing.T) {
 	f := newFixture(t, `
 		for url in git@github-work:acme/app.git ssh://git@ssh.github.com:443/acme/app.git \
 			github.com:acme/app.git https://github.com/other/repo.git; do
-			git ls-remote "$url" 2>&1 | grep -c 'refusing SSH to github.com'
+			git ls-remote "$url" 2>&1 | grep -oE 'refusing SSH to [a-z.]+'
 		done
-		git ls-remote git@gitlab.com:acme/app.git || true`)
+		git ls-remote git@gitlab.com:acme/app.git || true
+		git ls-remote git@notgithub.com:acme/app.git || true`)
 	sshLog := f.userGit(t, "[url \"git@github.com:\"]\n\tinsteadOf = https://github.com/\n")
-	if code := f.run(t); code != 0 || f.stdout.String() != "1\n1\n1\n1\n" {
+	want := "refusing SSH to github.com\nrefusing SSH to ssh.github.com\n" +
+		strings.Repeat("refusing SSH to github.com\n", 2)
+	if code := f.run(t); code != 0 || f.stdout.String() != want {
 		t.Fatalf("exit %d, %q\n%s", code, f.stdout.String(), f.stderr.String())
 	}
 	log, err := os.ReadFile(sshLog)
-	if err != nil || strings.Count(string(log), "\n") != 1 ||
-		!strings.Contains(string(log), "git@gitlab.com") {
-		t.Fatalf("ssh ran with %q, %v; want gitlab.com only", log, err)
+	if err != nil || strings.Count(string(log), "\n") != 2 ||
+		!strings.Contains(string(log), "git@gitlab.com") ||
+		!strings.Contains(string(log), "git@notgithub.com") {
+		t.Fatalf("ssh ran with %q, %v; want gitlab.com and notgithub.com only", log, err)
 	}
 }
 
