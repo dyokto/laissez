@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Before 1.0, breaking changes bump the minor version and are listed first.
 
-## Unreleased
+## v0.3.3 (2026-12-30)
 
 - A request to an intercepted host whose target has no path, such as `x:https://api.github.com/user`, now gets 400. Before this, laissez forwarded it with the agent's token and left the path out of the audit log. The token's own limits still applied.
 
