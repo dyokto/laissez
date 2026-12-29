@@ -546,7 +546,8 @@ func TestOtherGitHubHostsAreRefused(t *testing.T) {
 		for url in https://gist.github.com/abc.git https://user@gist.github.com/abc.git \
 			https://user@www.github.com/acme/app.git http://gist.github.com/abc.git \
 			http://user@github.com/acme/app.git http://GitHub.com/acme/app.git; do
-			git ls-remote "$url" 2>&1 | grep -oE '(response|error:) 40[0-9]' || echo "$url not refused"
+			git ls-remote "$url" 2>&1 | grep -oE '(response|error:) 40[0-9]' ||
+				echo "$url not refused"
 		done`)
 	f.opts.Environ = append(f.opts.Environ, "LC_ALL=C", "NO_PROXY=gist.github.com,www.github.com")
 	asked := filepath.Join(filepath.Dir(f.opts.PrivateKeyFile), "asked")
@@ -699,8 +700,8 @@ func TestCommandDoesNotStartWithAnOldGit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, "echo started")
 			bin := t.TempDir()
-			script := "#!/bin/sh\ncase $1 in version|--version) " + answer + "; exit;; esac\nexec '" +
-				real + "' \"$@\"\n"
+			script := "#!/bin/sh\ncase $1 in version) " + answer +
+				"; exit;; esac\nexec '" + real + "' \"$@\"\n"
 			//nolint:gosec // a test program has to be executable
 			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o700); err != nil {
 				t.Fatal(err)
