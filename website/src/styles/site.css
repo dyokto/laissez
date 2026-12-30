@@ -1,0 +1,31 @@
+/* laissez only. The accent is the royal blue of the conductor's uniform, #2F5BC4,
+   lightened on dark pages until links pass 4.5:1. Dark pages use the mark's navy. */
+:root {
+  --sl-color-accent-low: #1b2c5c;
+  --sl-color-accent: #93b1ff;
+  --sl-color-accent-high: #d9e4ff;
+  --sl-color-gray-5: #2f3d66;
+  --sl-color-gray-6: #141e3d;
+  --sl-color-black: #0b1226;
+
+  --dy-accent: #93b1ff;
+  --dy-accent-ink: #93b1ff;
+  --dy-on-accent: #0b1226;
+  --dy-rule: #26335a;
+  --dy-panel: #101a35;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e6edfc;
+  --sl-color-accent: #2f5bc4;
+  --sl-color-accent-high: #1d3d8c;
+  --sl-color-gray-5: #cdd4d9;
+  --sl-color-gray-6: #eef1f3;
+  --sl-color-black: #ffffff;
+
+  --dy-accent: #2f5bc4;
+  --dy-accent-ink: #2f5bc4;
+  --dy-on-accent: #ffffff;
+  --dy-rule: #e2e7ea;
+  --dy-panel: #f7f8fa;
+}
