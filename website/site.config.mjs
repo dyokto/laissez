@@ -4,6 +4,7 @@ export default {
   owner: 'dyokto',
   name: 'laissez',
   license: 'Apache-2.0',
+  css: './src/styles/site.css',
   description:
     'Egress credential broker for AI agents: SPIFFE identity in, short-lived GitHub and AWS credentials out, unlisted hosts refused at CONNECT.',
   tagline: ['The agent holds no secret.', 'laissez attaches one per request.'],

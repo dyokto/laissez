@@ -1,4 +1,6 @@
-<img src="https://raw.githubusercontent.com/dyokto/.github/main/assets/projects/laissez.png" width="96" alt="">
+<!-- site:skip -->
+<img src="https://raw.githubusercontent.com/dyokto/.github/main/assets/projects/laissez.png" alt="" width="150" align="right">
+<!-- /site:skip -->
 
 # laissez
 
