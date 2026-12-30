@@ -31,6 +31,9 @@ const (
 	// MethodTokenFile is the AWS credentials endpoint's per-agent random
 	// token, for agents without a JWT-SVID.
 	MethodTokenFile Method = "token-file"
+	// MethodRunToken is the random token "laissez exec" gives its child. It
+	// is worthless once the command ends, so it has no expiry of its own.
+	MethodRunToken Method = "run-token"
 )
 
 // Identity is an authenticated agent.
@@ -38,7 +41,8 @@ type Identity struct {
 	ID     spiffeid.ID
 	Method Method
 	// Expires is when the credential that established the identity stops
-	// being valid. Zero means it does not expire (peer credentials).
+	// being valid. Zero means it does not expire (peer credentials, run
+	// tokens).
 	Expires time.Time
 }
 
@@ -48,7 +52,7 @@ func (i Identity) Valid(now time.Time) bool {
 		return false
 	}
 	if i.Expires.IsZero() {
-		return i.Method == MethodPeerCred
+		return i.Method == MethodPeerCred || i.Method == MethodRunToken
 	}
 	return now.Before(i.Expires)
 }

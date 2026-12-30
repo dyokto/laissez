@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Before 1.0, breaking changes bump the minor version and are listed first.
 
+## Unreleased
+
+- `laissez exec --repo owner/name -- <command>` runs a command whose `git` and `gh` can write to, and read private data from, only the named repositories. It needs a GitHub App but no server, configuration file or SPIFFE identity. See [docs/exec.md](docs/exec.md).
+- `/installation/token` on the GitHub API is now denied. Before this, an agent could revoke the token that its other requests, and other agents with the same scope, were using.
+- A token that GitHub grants more broadly than asked is now revoked as well as refused.
+
 ## v0.3.3 (2026-12-30)
 
 - A request to an intercepted host whose target has no path, such as `x:https://api.github.com/user`, now gets 400. Before this, laissez forwarded it with the agent's token and left the path out of the audit log. The token's own limits still applied.

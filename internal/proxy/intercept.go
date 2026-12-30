@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -148,6 +149,11 @@ func (p *Proxy) authorizeIntercepted(r *http.Request, s session,
 	if s.route.Kind == policy.KindGitHubGit &&
 		!github.IsGitSmartHTTPPath(r.Method, r.URL.Path, r.URL.RawQuery) {
 		return "", http.StatusForbidden, "only git smart HTTP is brokered on this host"
+	}
+	// The token is laissez's to revoke: other requests share it.
+	if s.route.Kind == policy.KindGitHubAPI &&
+		strings.EqualFold(path.Clean(r.URL.Path), "/installation/token") {
+		return "", http.StatusForbidden, "the installation token endpoint is not brokered"
 	}
 	scope := s.route.GitHub
 	event.Scope = github.ScopeKey(scope)

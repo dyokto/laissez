@@ -28,6 +28,8 @@ fuzz:
 	go test -run '^$$' -fuzz '^FuzzParseConnectTarget$$' -fuzztime $(FUZZTIME) ./internal/destination
 	go test -run '^$$' -fuzz '^FuzzParseJWTBundle$$' -fuzztime $(FUZZTIME) ./internal/identity
 	go test -run '^$$' -fuzz '^FuzzParseDecision$$' -fuzztime $(FUZZTIME) ./internal/pdp
+	go test -run '^$$' -fuzz '^FuzzSSHHostname$$' -fuzztime $(FUZZTIME) ./internal/launch
+	go test -run '^$$' -fuzz '^FuzzGitVersion$$' -fuzztime $(FUZZTIME) ./internal/launch
 
 # Fake GitHub on loopback, laissez in front, curl as an identified agent.
 demo:

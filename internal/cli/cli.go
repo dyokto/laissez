@@ -15,6 +15,7 @@ import (
 
 	"github.com/dyokto/laissez/internal/aws"
 	"github.com/dyokto/laissez/internal/config"
+	"github.com/dyokto/laissez/internal/launch"
 	"github.com/dyokto/laissez/internal/server"
 )
 
@@ -22,12 +23,19 @@ const usage = `laissez: egress credential broker for AI agents
 
 Usage:
   laissez run --config <file>     start the proxy (SIGHUP re-reads trust bundles)
+  laissez exec --repo <owner/name> [--allow contents=write] -- <command>
+                                  run a command whose git and gh use a token
+                                  for that repository, which it never sees
   laissez check --config <file>   validate a configuration and exit
   laissez version                 print the version
 
 Environment (run):
   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN
       laissez's own AWS credentials, used only to sign STS AssumeRole.
+
+Environment (exec):
+  LAISSEZ_GITHUB_APP_ID, LAISSEZ_GITHUB_APP_KEY_FILE
+      the GitHub App that tokens are minted with; not passed to the command.
 `
 
 // Run executes the command line and returns the process exit code.
@@ -45,6 +53,12 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer,
 		return runCheck(args[1:], stdout, stderr)
 	case "run":
 		return runServer(ctx, args[1:], stdout, stderr, getenv)
+	case "exec":
+		return runExec(ctx, args[1:], stdout, stderr, getenv)
+	case launch.GitSSHArg:
+		// Run by git inside "laissez exec"; not for people, so not in usage.
+		fmt.Fprintf(stderr, "laissez: %v\n", launch.GitSSH(ctx, args[1:]))
+		return 1
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0

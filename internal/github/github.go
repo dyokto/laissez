@@ -26,6 +26,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dyokto/laissez/internal/policy"
@@ -65,6 +66,11 @@ type Client struct {
 	http    *http.Client
 	now     func() time.Time
 	cache   *tokencache.Cache[Token]
+	onMint  func(Token)
+
+	mintMu  sync.Mutex
+	drained bool
+	mints   sync.WaitGroup
 }
 
 // NewClient returns a Client. httpClient must have a timeout.
@@ -78,6 +84,29 @@ func NewClient(appID string, key *rsa.PrivateKey, baseURL string, httpClient *ht
 		now:     now,
 		cache:   tokencache.New[Token](cacheEntriesMax, renewBefore, now),
 	}
+}
+
+// OnMint makes f see every token minted from now on. Call it before the
+// first Token.
+func (c *Client) OnMint(f func(Token)) { c.onMint = f }
+
+// Drain refuses new mints and waits for those in progress. After it, the
+// OnMint function has seen every token GitHub returned.
+func (c *Client) Drain() {
+	c.mintMu.Lock()
+	c.drained = true
+	c.mintMu.Unlock()
+	c.mints.Wait()
+}
+
+func (c *Client) startMint() error {
+	c.mintMu.Lock()
+	defer c.mintMu.Unlock()
+	if c.drained {
+		return fmt.Errorf("%w: shutting down", ErrMint)
+	}
+	c.mints.Add(1)
+	return nil
 }
 
 // ParsePrivateKey reads a PEM RSA private key, PKCS #1 (what GitHub
@@ -131,7 +160,19 @@ func (c *Client) Token(ctx context.Context, scope *policy.GitHubScope) (Token, e
 		return Token{}, fmt.Errorf("%w: refusing an unscoped token", ErrMint)
 	}
 	return c.cache.Get(ctx, ScopeKey(scope), func(ctx context.Context) (Token, time.Time, error) {
+		if err := c.startMint(); err != nil {
+			return Token{}, time.Time{}, err
+		}
+		defer c.mints.Done()
+		if c.onMint != nil {
+			// A canceled request can still leave a token at GitHub that
+			// nobody here knows. The HTTP client's timeout still applies.
+			ctx = context.WithoutCancel(ctx)
+		}
 		t, err := c.mint(ctx, scope)
+		if err == nil && c.onMint != nil {
+			c.onMint(t)
+		}
 		return t, t.ExpiresAt, err
 	})
 }
@@ -207,6 +248,14 @@ func (c *Client) mint(ctx context.Context, scope *policy.GitHubScope) (Token, er
 		return Token{}, fmt.Errorf("%w: response: %w", ErrMint, err)
 	}
 	if err := c.checkResponse(scope, &parsed); err != nil {
+		if parsed.Token == "" {
+			return Token{}, err
+		}
+		// Nobody will use this token, but it works until it is revoked.
+		refused := Token{Value: parsed.Token}
+		if revokeErr := c.Revoke(context.WithoutCancel(ctx), refused); revokeErr != nil {
+			err = fmt.Errorf("%w; %w", err, revokeErr)
+		}
 		return Token{}, err
 	}
 	return Token{Value: parsed.Token, ExpiresAt: parsed.ExpiresAt}, nil

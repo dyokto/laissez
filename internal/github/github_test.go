@@ -188,9 +188,11 @@ func TestTokenAcceptsMandatoryMetadataRead(t *testing.T) {
 	if _, err := c.Token(context.Background(), scope()); err != nil {
 		t.Fatalf("metadata=read: %v", err)
 	}
-	c, _ = newTestClient(t, granted("write"))
-	if _, err := c.Token(context.Background(), scope()); !errors.Is(err, ErrMint) {
-		t.Fatalf("metadata=write: %v, want ErrMint", err)
+	for _, level := range []string{"write", "admin", ""} {
+		c, _ = newTestClient(t, granted(level))
+		if _, err := c.Token(context.Background(), scope()); !errors.Is(err, ErrMint) {
+			t.Fatalf("metadata=%s: %v, want ErrMint", level, err)
+		}
 	}
 }
 
