@@ -23,6 +23,10 @@ An egress credential broker for AI agents. The agent holds no long-lived secret:
 The [quick start](docs/quickstart.md) goes from install to one request refused at CONNECT and one allowed with a minted GitHub token, on loopback. Docs site: <https://dyokto.github.io/laissez/>.
 
 ```bash
+# Homebrew (macOS and Linux)
+brew install kanywst/tap/laissez
+
+# Go 1.27.0 or later
 go install github.com/dyokto/laissez@latest
 ```
 
