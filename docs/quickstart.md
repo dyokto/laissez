@@ -6,6 +6,14 @@ Run laissez on loopback in front of a fake GitHub, then send requests through it
 
 <!-- tabs -->
 
+### Homebrew
+
+macOS and Linux, prebuilt binary.
+
+```sh
+brew install kanywst/tap/laissez
+```
+
 ### Go
 
 Needs Go 1.27.0 or later (the `go` line in `go.mod`). Installs to `$(go env GOPATH)/bin`.
