@@ -48,11 +48,11 @@ sudo dnf install ./laissez_*_linux_amd64.rpm
 
 <!-- /tabs -->
 
-Check it is on your `PATH`. A release binary prints its version; a `go install` build prints `dev`.
+Check it is on your `PATH`. Release binaries and `go install` builds print their version; a build from a checkout prints a pseudo-version or `dev`.
 
 ```console
 $ laissez version
-laissez v0.1.0
+laissez 0.4.0
 ```
 
 ## Start the demo

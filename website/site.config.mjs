@@ -34,7 +34,7 @@ export default {
     setup: 'rm -rf laissez-demo laissez-demo.log && CGO_ENABLED=0 go build -o bin/ .',
     path: ['bin'],
     replace: [
-      [/\bv\d+\.\d+\.\d+\S*|\bdev\b/g, 'VERSION'],
+      [/^laissez (\d+\.\d+\.\d+\S*|dev)$/gm, 'laissez VERSION'],
       // curl's exit code for a refused CONNECT is 56 on macOS and 7 on Linux.
       [/^curl: \(\d+\) /gm, 'curl: (N) '],
     ],
